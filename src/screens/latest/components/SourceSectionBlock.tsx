@@ -69,7 +69,7 @@ export function SourceSectionBlock({
           >
             {source.label}
           </Text>
-          <View style={[styles.countBadge, { backgroundColor: isDark ? '#1E293B' : '#F1F5F9' }]}>
+          <View style={[styles.countBadge, { backgroundColor: colors.surfaceVariant }]}>
             <Text style={[styles.countText, { color: colors.muted, fontSize: 11 * scale }]}>
               {articles.length} ข่าว
             </Text>
@@ -174,7 +174,7 @@ export function SourceSectionBlock({
           style={({ pressed }) => [
             styles.bottomViewMoreBtn,
             {
-              backgroundColor: isDark ? '#162032' : '#F8FAFC',
+              backgroundColor: colors.surfaceVariant,
               borderColor: colors.border,
               opacity: pressed ? 0.8 : 1,
             },

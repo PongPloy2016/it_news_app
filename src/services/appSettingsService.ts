@@ -15,8 +15,8 @@ export const DEFAULT_REMOTE_SETTINGS: RemoteAppSettings = {
   interstitial_ads_enabled: true,
   interstitial_interval_clicks: 4,
   interstitial_min_delay_sec: 60,
-  admob_banner_id_android: 'ca-app-pub-4252101594093237/3628558622',
-  admob_interstitial_id_android: 'ca-app-pub-4252101594093237/2592769004',
+  admob_banner_id_android: 'ca-app-pub-4252101594093237/5342640132',
+  admob_interstitial_id_android: 'ca-app-pub-4252101594093237/7473979454',
   min_supported_version: '1.0.4',
   latest_version: '1.0.6',
   force_update_title: 'มีเวอร์ชันใหม่พร้อมใช้งาน',
@@ -45,6 +45,10 @@ export const DEFAULT_REMOTE_SETTINGS: RemoteAppSettings = {
   rss_source_name: 'Blognone',
   rss_source_url: 'https://www.blognone.com',
   contact_custom_url: null,
+  home_customizer_enabled: true,
+  home_ticker_enabled: true,
+  home_hero_enabled: true,
+  home_quick_nav_enabled: true,
 };
 
 let inMemoryRemoteSettings: RemoteAppSettings = DEFAULT_REMOTE_SETTINGS;

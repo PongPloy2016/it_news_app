@@ -6,14 +6,23 @@ import { LatestViewModel } from '../types';
 
 interface CategoryTabBarProps {
   vm: LatestViewModel;
+  sticky?: boolean;
 }
 
-export function CategoryTabBar({ vm }: CategoryTabBarProps) {
+export function CategoryTabBar({ vm, sticky = true }: CategoryTabBarProps) {
   const navigation = useNavigation<any>();
   const indicatorColor =
     vm.activeGroupKey === 'all'
-      ? '#0EA5E9'
-      : vm.activeGroup?.color ?? '#2F6FED';
+      ? vm.colors.primary
+      : vm.activeGroup?.color ?? vm.colors.primary;
+
+  const hasCustomizations =
+    vm.followedCategories.length > 0 ||
+    vm.homePrefs.hiddenCategories.length > 0 ||
+    !vm.homePrefs.showTicker ||
+    !vm.homePrefs.showHero ||
+    !vm.homePrefs.showQuickNav ||
+    vm.homePrefs.sectionLayout !== 'hybrid';
 
   const handleOpenDrawerMenu = () => {
     try {
@@ -24,7 +33,15 @@ export function CategoryTabBar({ vm }: CategoryTabBarProps) {
   };
 
   return (
-    <View style={styles.container}>
+    <View
+      style={[
+        sticky ? styles.stickyContainer : styles.inlineContainer,
+        sticky && {
+          backgroundColor: vm.colors.surface,
+          borderBottomColor: vm.colors.border,
+        },
+      ]}
+    >
       <UnderlineTabBar
         scrollable
         tabs={vm.categoryTabs}
@@ -32,13 +49,24 @@ export function CategoryTabBar({ vm }: CategoryTabBarProps) {
         onChange={vm.handleCategoryTabChange}
         indicatorColor={indicatorColor}
         onPressMenu={handleOpenDrawerMenu}
+        onPressCustomize={
+          vm.remoteSettings.home_customizer_enabled !== false
+            ? () => vm.setIsHomeCustomizerOpen(true)
+            : undefined
+        }
+        hasCustomizations={hasCustomizations}
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    marginBottom: 10,
+  stickyContainer: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    zIndex: 10,
+  },
+  inlineContainer: {
+    marginHorizontal: -16,
+    marginBottom: 8,
   },
 });

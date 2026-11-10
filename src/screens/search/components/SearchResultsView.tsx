@@ -1,5 +1,6 @@
 import React from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
+import { AdCard } from '../../../components/AdCard';
 import { NewsCard } from '../../../components/NewsCard';
 import { ScreenState } from '../../../components/ScreenState';
 import { SearchViewModel } from '../types';
@@ -24,9 +25,14 @@ export function SearchResultsView({ vm }: { vm: SearchViewModel }) {
       columnWrapperStyle={settings.cardLayout === 'grid' ? styles.gridColumnWrap : undefined}
       data={results}
       keyExtractor={(item) => item.id}
+      ListHeaderComponent={
+        settings.cardLayout === 'grid' && results.length > 0 ? (
+          <AdCard style={styles.inFeedAdCard} />
+        ) : null
+      }
       contentContainerStyle={[styles.results, { paddingBottom: 150 + insets.bottom }]}
       keyboardShouldPersistTaps="handled"
-      renderItem={({ item }) => (
+      renderItem={({ item, index }) => (
         <View style={settings.cardLayout === 'grid' ? styles.gridItemWrapper : undefined}>
           <NewsCard
             article={item}
@@ -34,6 +40,9 @@ export function SearchResultsView({ vm }: { vm: SearchViewModel }) {
             onToggleBookmark={() => toggleBookmark(item)}
             onPress={() => handleArticlePress(item)}
           />
+          {settings.cardLayout !== 'grid' && (index + 1) % 8 === 0 && (
+            <AdCard style={styles.inFeedAdCard} />
+          )}
         </View>
       )}
     />
@@ -51,5 +60,8 @@ const styles = StyleSheet.create({
   },
   gridItemWrapper: {
     flex: 1,
+  },
+  inFeedAdCard: {
+    marginVertical: 10,
   },
 });

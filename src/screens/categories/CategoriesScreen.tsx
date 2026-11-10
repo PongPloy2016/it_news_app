@@ -1,6 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AdBanner } from '../../components/AdBanner';
 import { CategoryCardItem } from './components/CategoryCardItem';
 import { useCategoriesViewModel } from './useCategoriesViewModel';
 
@@ -86,6 +87,13 @@ export function CategoriesScreen() {
           </View>
         }
       />
+
+      <AdBanner
+        style={[
+          styles.bottomAdBanner,
+          { backgroundColor: colors.surface, borderTopColor: colors.border },
+        ]}
+      />
     </View>
   );
 }
@@ -93,6 +101,10 @@ export function CategoriesScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  bottomAdBanner: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 2,
   },
   searchContainer: {
     paddingHorizontal: PADDING_H,

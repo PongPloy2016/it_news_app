@@ -142,7 +142,7 @@ export function useCategoryDetailViewModel(): CategoryDetailViewModel {
       if (currentGroup?.key) {
         setActiveGroupKey(currentGroup.key);
       }
-      navigation.navigate('MainTabs', { screen: 'Latest' });
+      (navigation as any).navigate('MainTabs', { screen: 'DrawerHome', params: { screen: 'Latest' } });
     },
     [navigation, setSelectedFeedKey, setActiveGroupKey, currentGroup?.key],
   );
@@ -152,7 +152,7 @@ export function useCategoryDetailViewModel(): CategoryDetailViewModel {
   }, [navigation]);
 
   const openSearch = useCallback(() => {
-    navigation.navigate('MainTabs', { screen: 'Search' });
+    (navigation as any).navigate('MainTabs', { screen: 'DrawerHome', params: { screen: 'Search' } });
   }, [navigation]);
 
   return {

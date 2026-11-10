@@ -253,6 +253,10 @@ CREATE TABLE IF NOT EXISTS public.app_settings (
     rss_source_name TEXT NOT NULL DEFAULT 'Blognone',
     rss_source_url TEXT NOT NULL DEFAULT 'https://www.blognone.com',
     contact_custom_url TEXT,
+    home_customizer_enabled BOOLEAN NOT NULL DEFAULT true,
+    home_ticker_enabled BOOLEAN NOT NULL DEFAULT true,
+    home_hero_enabled BOOLEAN NOT NULL DEFAULT true,
+    home_quick_nav_enabled BOOLEAN NOT NULL DEFAULT true,
 
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );

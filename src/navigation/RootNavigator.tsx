@@ -1207,7 +1207,7 @@ function LatestHeaderRight({ navigation }: { navigation: any }) {
             backgroundColor: withAlpha(colors.text, pressed ? 0.12 : 0.05),
           },
         ]}
-        onPress={() => navigation.navigate('Search')}
+        onPress={() => navigation.navigate('DrawerHome', { screen: 'Search' })}
         accessibilityLabel="ค้นหาข่าว"
       >
         <MaterialCommunityIcons name="magnify" size={21} color={colors.text} />

@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import he from 'he';
 import { resolveGoogleNewsUrl } from './imageService';
-import { sanitizeImageUrl } from '../utils/content';
+import { extractVideoUrl, sanitizeImageUrl } from '../utils/content';
 
 export interface ArticleContentBlock {
   type: 'paragraph' | 'heading' | 'quote' | 'list' | 'image';
@@ -20,6 +20,8 @@ export interface FullArticleResult {
   blocks: ArticleContentBlock[];
   fullText: string;
   images?: string[];
+  videoUrl?: string;
+  resolvedUrl?: string;
   paragraphCount: number;
   source: 'cache' | 'network';
 }
@@ -39,6 +41,89 @@ const JUNK_REGEX =
   /^(แชร์|แชร์บทความ|แชร์หน้านี้|กดติดตาม|ติดตามเรา|ข่าวที่เกี่ยวข้อง|อ่านเพิ่มเติม|อ่านต่อ|ดูเพิ่มเติม|topics:|tags:|แท็ก:|เครดิตภาพ:|ที่มาภาพ:|ที่มา:|ภาพจาก:|advertisement|โฆษณา|สงวนลิขสิทธิ์|privacy policy|terms of service|newsletter|subscribe)/i;
 
 /**
+ * Parses markdown output (from Jina Reader fallback) into structured blocks
+ */
+export function parseMarkdownToBlocks(
+  markdown: string,
+  pageUrl?: string,
+): { blocks: ArticleContentBlock[]; paragraphs: string[]; fullText: string; images?: string[]; videoUrl?: string } | null {
+  if (!markdown) return null;
+  const blocks: ArticleContentBlock[] = [];
+  const images: string[] = [];
+  const paragraphs: string[] = [];
+  const videoUrl = extractVideoUrl(markdown);
+
+  const lines = markdown.split(/\n+/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (JUNK_REGEX.test(line)) continue;
+
+    // Check markdown image: ![alt](url)
+    const imgMatch = line.match(/^!\[([^\]]*)\]\((https?:\/\/[^\s\)]+)\)/i);
+    if (imgMatch) {
+      const alt = imgMatch[1];
+      const url = sanitizeImageUrl(imgMatch[2]);
+      if (url && !images.includes(url)) {
+        images.push(url);
+        blocks.push({ type: 'image', url, alt });
+      }
+      continue;
+    }
+
+    // Check markdown heading: # Heading
+    const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
+    if (headingMatch) {
+      const level = headingMatch[1].length;
+      const text = headingMatch[2].trim();
+      if (text.length >= 3 && !JUNK_REGEX.test(text)) {
+        blocks.push({ type: 'heading', text, level });
+        paragraphs.push(`📌 ${text}`);
+      }
+      continue;
+    }
+
+    // Check blockquote: > Quote
+    const quoteMatch = line.match(/^>\s*(.+)$/);
+    if (quoteMatch) {
+      const text = quoteMatch[1].trim();
+      if (text.length >= 5) {
+        blocks.push({ type: 'quote', text });
+        paragraphs.push(`“${text}”`);
+      }
+      continue;
+    }
+
+    // Check list: - Item or * Item or 1. Item
+    const listMatch = line.match(/^[-*•]\s+(.+)$/) || line.match(/^\d+\.\s+(.+)$/);
+    if (listMatch) {
+      const text = listMatch[1].trim();
+      if (text.length >= 3) {
+        blocks.push({ type: 'list', text });
+        paragraphs.push(`• ${text}`);
+      }
+      continue;
+    }
+
+    // Normal paragraph
+    if (line.length >= 15 && !line.startsWith('http')) {
+      blocks.push({ type: 'paragraph', text: line });
+      paragraphs.push(line);
+    }
+  }
+
+  if (blocks.length === 0 && !videoUrl) return null;
+
+  return {
+    blocks,
+    paragraphs,
+    fullText: paragraphs.join('\n\n'),
+    images: images.slice(0, 10),
+    videoUrl,
+  };
+}
+
+/**
  * Supercharged Readability extractor for Thai & International news HTML
  * Extracts structured blocks (headings, paragraphs, blockquotes, lists, and inline images)
  * in their exact sequential order matching the original web article ("ตามต้นฉบับ").
@@ -46,8 +131,11 @@ const JUNK_REGEX =
 export function extractArticleContentFromHtml(
   html: string,
   pageUrl?: string,
-): { blocks: ArticleContentBlock[]; paragraphs: string[]; fullText: string; images?: string[] } | null {
+): { blocks: ArticleContentBlock[]; paragraphs: string[]; fullText: string; images?: string[]; videoUrl?: string } | null {
   if (!html) return null;
+
+  // Extract embedded video before removing any scripts or iframes
+  const videoUrl = extractVideoUrl(html);
 
   // 1. Extract JSON-LD metadata before stripping scripts (high reliability for Thairath, Sanook, etc.)
   const jsonLdImages: string[] = [];
@@ -474,7 +562,7 @@ export function extractArticleContentFromHtml(
     inArticleImages.unshift(ogImgUrl);
   }
 
-  if (blocks.length === 0) return null;
+  if (blocks.length === 0 && !videoUrl) return null;
 
   // Build paragraphs and fullText for TTS and AI summary
   const paragraphs: string[] = [];
@@ -495,6 +583,7 @@ export function extractArticleContentFromHtml(
     paragraphs,
     fullText: paragraphs.join('\n\n'),
     images: inArticleImages.slice(0, 10),
+    videoUrl,
   };
 }
 
@@ -561,6 +650,8 @@ export const articleContentService = {
       const timeoutId = setTimeout(() => controller.abort(), 12000);
 
       let html = '';
+      let initialVideoUrl: string | undefined;
+
       if (targetUrl.includes('ejan.co')) {
         const jinaRes = await fetch(`https://r.jina.ai/${targetUrl}`, {
           signal: controller.signal,
@@ -570,42 +661,74 @@ export const articleContentService = {
           html = await jinaRes.text();
         }
       } else {
-        const response = await fetch(targetUrl, {
-          signal: controller.signal,
-          headers: {
-            'User-Agent':
-              'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-            Accept:
-              'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
-            'Accept-Language': 'th,en-US;q=0.9,en;q=0.8',
-          },
-        });
-        if (response.ok) {
-          html = await response.text();
-        } else if (response.status === 403 || response.status === 503) {
-          // Fallback to Jina for Cloudflare protected articles
-          const jinaRes = await fetch(`https://r.jina.ai/${targetUrl}`, {
+        try {
+          const response = await fetch(targetUrl, {
             signal: controller.signal,
-            headers: { 'X-Return-Format': 'html' },
+            headers: {
+              'User-Agent':
+                'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+              Accept:
+                'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
+              'Accept-Language': 'th,en-US;q=0.9,en;q=0.8',
+            },
           });
-          if (jinaRes.ok) {
-            html = await jinaRes.text();
+          if (response.ok) {
+            html = await response.text();
           }
+        } catch {
+          // Direct fetch error, will fallback to Jina
         }
       }
 
       clearTimeout(timeoutId);
 
-      if (!html) return null;
+      // Extract from direct HTML if present
+      let extracted = html ? extractArticleContentFromHtml(html, targetUrl) : null;
+      if (extracted?.videoUrl) {
+        initialVideoUrl = extracted.videoUrl;
+      }
 
-      const extracted = extractArticleContentFromHtml(html, targetUrl);
-      if (!extracted || extracted.paragraphs.length === 0) return null;
+      // If direct HTML returned no paragraphs or was empty (e.g. 403, 503, anti-bot, or dynamic JS/SPA like Vietnam.vn)
+      if (!extracted || extracted.paragraphs.length === 0) {
+        try {
+          const jinaController = new AbortController();
+          const jinaTimeout = setTimeout(() => jinaController.abort(), 10000);
+          const jinaRes = await fetch(`https://r.jina.ai/${targetUrl}`, {
+            signal: jinaController.signal,
+            headers: {
+              'X-Return-Format': 'html',
+              'X-With-Generated-Alt': 'true',
+            },
+          });
+          clearTimeout(jinaTimeout);
+          if (jinaRes.ok) {
+            const jinaData = await jinaRes.text();
+            if (jinaData) {
+              const jinaExtracted =
+                extractArticleContentFromHtml(jinaData, targetUrl) ||
+                parseMarkdownToBlocks(jinaData, targetUrl);
+              if (jinaExtracted && (jinaExtracted.paragraphs.length > 0 || jinaExtracted.videoUrl)) {
+                if (!jinaExtracted.videoUrl && initialVideoUrl) {
+                  jinaExtracted.videoUrl = initialVideoUrl;
+                }
+                extracted = jinaExtracted;
+              }
+            }
+          }
+        } catch {
+          // Jina fallback failed
+        }
+      }
+
+      if (!extracted || (extracted.paragraphs.length === 0 && !extracted.videoUrl)) return null;
 
       const result: FullArticleResult = {
         paragraphs: extracted.paragraphs,
         blocks: extracted.blocks,
         fullText: extracted.fullText,
         images: extracted.images,
+        videoUrl: extracted.videoUrl || initialVideoUrl,
+        resolvedUrl: targetUrl,
         paragraphCount: extracted.paragraphs.length,
         source: 'network',
       };

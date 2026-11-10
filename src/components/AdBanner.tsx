@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { BannerAd, BannerAdSize } from 'react-native-google-mobile-ads';
-import { getBannerAdUnitId, initializeMobileAds } from '../config/ads';
+import { getBannerAdUnitId, initializeMobileAds, isMobileAdsInitialized } from '../config/ads';
 import { useNews } from '../store/NewsContext';
 import { crashlyticsService } from '../services/crashlyticsService';
 
@@ -19,24 +19,30 @@ export function AdBanner({
   const { remoteSettings } = useNews();
   const [isAdLoaded, setIsAdLoaded] = useState(false);
   const [hasAdError, setHasAdError] = useState(false);
-  const retryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const retryCountRef = useRef(0);
+  const [isSdkReady, setIsSdkReady] = useState(isMobileAdsInitialized());
 
   // If ads are disabled globally or banner ads are off in Supabase
   const isBannerEnabled = remoteSettings.ads_enabled && remoteSettings.banner_ads_enabled;
 
   useEffect(() => {
+    let isMounted = true;
     if (isBannerEnabled) {
-      void initializeMobileAds();
+      if (!isMobileAdsInitialized()) {
+        void initializeMobileAds().then(() => {
+          if (isMounted) {
+            setIsSdkReady(true);
+          }
+        });
+      } else {
+        setIsSdkReady(true);
+      }
     }
     return () => {
-      if (retryTimeoutRef.current) {
-        clearTimeout(retryTimeoutRef.current);
-      }
+      isMounted = false;
     };
   }, [isBannerEnabled]);
 
-  if (!isBannerEnabled || hasAdError) {
+  if (!isBannerEnabled || hasAdError || !isSdkReady) {
     return null;
   }
 
@@ -50,26 +56,11 @@ export function AdBanner({
         onAdLoaded={() => {
           setIsAdLoaded(true);
           setHasAdError(false);
-          retryCountRef.current = 0;
         }}
         onAdFailedToLoad={(error) => {
           console.warn(`[AdMob Banner] Failed to load unit "${effectiveUnitId}":`, error?.message || error);
           crashlyticsService.log(`[AdMob Banner] Failed to load unit: ${effectiveUnitId}, error: ${error?.message || error}`);
           setHasAdError(true);
-
-          // Exponential backoff retry to prevent Google AdMob rate-limit (error-code-invalid-request)
-          const attempts = retryCountRef.current + 1;
-          retryCountRef.current = attempts;
-
-          if (attempts <= 4) {
-            const delay = Math.min(30000 * Math.pow(1.5, attempts - 1), 120000);
-            if (retryTimeoutRef.current) {
-              clearTimeout(retryTimeoutRef.current);
-            }
-            retryTimeoutRef.current = setTimeout(() => {
-              setHasAdError(false);
-            }, delay);
-          }
         }}
       />
     </View>

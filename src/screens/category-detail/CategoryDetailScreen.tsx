@@ -1,6 +1,8 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { AdBanner } from '../../components/AdBanner';
+import { AdCard } from '../../components/AdCard';
 import { CustomRefreshHeader } from '../../components/CustomRefreshIndicator';
 import { NewsCard } from '../../components/NewsCard';
 import { SkeletonFeed } from '../../components/SkeletonCard';
@@ -57,6 +59,11 @@ export function CategoryDetailScreen() {
           </Pressable>
         )}
       </View>
+
+      {/* In Grid mode, place full-width in-feed AdCard right below feed header */}
+      {settings.cardLayout === 'grid' && categoryArticles.length > 0 && (
+        <AdCard style={styles.inFeedAdCard} />
+      )}
     </View>
   );
 
@@ -102,7 +109,7 @@ export function CategoryDetailScreen() {
               tintColor={visual.color}
             />
           }
-          renderItem={({ item }) => (
+          renderItem={({ item, index }) => (
             <View style={settings.cardLayout === 'grid' ? styles.gridItemWrapper : undefined}>
               <NewsCard
                 article={item}
@@ -110,6 +117,9 @@ export function CategoryDetailScreen() {
                 onPress={() => handleOpenArticle(item)}
                 onToggleBookmark={() => toggleBookmark(item)}
               />
+              {settings.cardLayout !== 'grid' && (index + 1) % 8 === 0 && (
+                <AdCard style={styles.inFeedAdCard} />
+              )}
             </View>
           )}
           ListEmptyComponent={
@@ -122,6 +132,13 @@ export function CategoryDetailScreen() {
           }
         />
       )}
+
+      <AdBanner
+        style={[
+          styles.bottomAdBanner,
+          { backgroundColor: colors.surface, borderTopColor: colors.border },
+        ]}
+      />
     </View>
   );
 }
@@ -129,6 +146,13 @@ export function CategoryDetailScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  bottomAdBanner: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 2,
+  },
+  inFeedAdCard: {
+    marginVertical: 10,
   },
   listContent: {
     paddingBottom: 24,

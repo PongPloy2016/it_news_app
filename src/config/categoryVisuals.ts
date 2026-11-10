@@ -41,16 +41,16 @@ export const CATEGORY_DEFINITIONS: Record<string, CategoryMetadata> = {
     color: '#2F6FED',
     icon: 'laptop',
     image: 'https://images.unsplash.com/photo-1519389950473-47ba0277781c?w=700&auto=format&fit=crop&q=80',
-    order_index: 1,
+    order_index: 3,
     is_active: true,
     th: {
       label: 'ข่าวเทคโนโลยีและธุรกิจดิจิทัล',
-      shortLabel: 'เทคโนโลยี & ธุรกิจ',
+      shortLabel: 'เทคโนโลยี',
       tagline: 'ธุรกิจ ไอที ดิจิทัล และสตาร์ทอัป',
     },
     en: {
       label: 'Tech & Digital Business',
-      shortLabel: 'Tech & Business',
+      shortLabel: 'Tech',
       tagline: 'Business, IT, digital trends & startups',
     },
   },
@@ -61,11 +61,11 @@ export const CATEGORY_DEFINITIONS: Record<string, CategoryMetadata> = {
     color: '#0284C7',
     icon: 'earth',
     image: 'https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?w=700&auto=format&fit=crop&q=80',
-    order_index: 2,
+    order_index: 5,
     is_active: true,
     th: {
       label: 'ข่าวไอทีต่างประเทศ',
-      shortLabel: 'ไอทีต่างประเทศ',
+      shortLabel: 'ต่างประเทศ',
       tagline: 'ข่าวสารนวัตกรรมและเทคโนโลยีระดับโลก',
     },
     en: {
@@ -321,11 +321,11 @@ export const CATEGORY_DEFINITIONS: Record<string, CategoryMetadata> = {
     color: '#d97706',
     icon: 'chart-line',
     image: 'https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?w=700&auto=format&fit=crop&q=80',
-    order_index: 15,
+    order_index: 2,
     is_active: true,
     th: {
       label: 'ข่าวเศรษฐกิจ ธุรกิจ การตลาด',
-      shortLabel: 'เศรษฐกิจ & ธุรกิจ',
+      shortLabel: 'เศรษฐกิจ',
       tagline: 'เศรษฐกิจ ตลาดหุ้น ธุรกิจ และการตลาด',
     },
     en: {
@@ -461,11 +461,11 @@ export const CATEGORY_DEFINITIONS: Record<string, CategoryMetadata> = {
     color: '#dc2626',
     icon: 'bank',
     image: 'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=700&auto=format&fit=crop&q=80',
-    order_index: 22,
-    is_active: false,
+    order_index: 1,
+    is_active: true,
     th: {
       label: 'ข่าวการเมือง',
-      shortLabel: 'ข่าวการเมือง',
+      shortLabel: 'การเมือง',
       tagline: 'ประเด็นการเมือง นโยบายรัฐ และเหตุการณ์สำคัญ',
     },
     en: {
@@ -589,7 +589,7 @@ export function getCategoryShortLabel(
   fallback?: string,
 ): string {
   if (key === 'all') {
-    return lang === 'en' ? 'All' : 'รวมทุกหมวด';
+    return lang === 'en' ? 'All' : 'ข่าว';
   }
   const def = CATEGORY_DEFINITIONS[key];
   if (def) {
@@ -627,15 +627,15 @@ export function getCategoryVisual(
 ): CategoryVisual {
   if (key === 'all') {
     return {
-      image: 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=700&auto=format&fit=crop&q=80',
-      icon: 'layers-triple',
-      color: color || '#0EA5E9',
-      shortLabel: lang === 'en' ? 'All' : 'รวมทุกหมวด',
+      image: 'https://images.unsplash.com/photo-1585829365295-ab7cd400c167?w=700&auto=format&fit=crop&q=80',
+      icon: 'newspaper',
+      color: color || '#111827',
+      shortLabel: lang === 'en' ? 'All' : 'ข่าว',
       tagline: lang === 'en' ? 'All categories in one place' : 'รวมทุกหมวดหมู่ข่าวสารในที่เดียว',
-      label: lang === 'en' ? 'All Categories' : 'รวมทุกหมวดหมู่',
-      label_th: 'รวมทุกหมวดหมู่',
-      label_en: 'All Categories',
-      short_th: 'รวมทุกหมวด',
+      label: lang === 'en' ? 'All News' : 'ข่าวทั้งหมด',
+      label_th: 'ข่าวทั้งหมด',
+      label_en: 'All News',
+      short_th: 'ข่าว',
       short_en: 'All',
     };
   }

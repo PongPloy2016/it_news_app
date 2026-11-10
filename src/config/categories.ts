@@ -52,12 +52,38 @@ export const createAggregateSource = (groupKey: string, groupLabel: string): Fee
 export const ALL_FEED_GROUPS: FeedGroup[] = [
   // #1
   {
+    key: 'politics',
+    label: 'ข่าวการเมือง',
+    label_en: 'Politics News',
+    color: '#dc2626',
+    is_active: true,
+    order_index: 1,
+    sources: [
+      createAggregateSource('politics', 'ข่าวการเมือง'),
+      ...politicsSources,
+    ],
+  },
+  // #2
+  {
+    key: 'economy-business',
+    label: 'ข่าวเศรษฐกิจ ธุรกิจ การตลาด',
+    label_en: 'Economy & Business',
+    color: '#d97706',
+    is_active: true,
+    order_index: 2,
+    sources: [
+      createAggregateSource('economy-business', 'ข่าวเศรษฐกิจ ธุรกิจ การตลาด'),
+      ...economySources,
+    ],
+  },
+  // #3
+  {
     key: 'tech-business',
     label: 'ข่าวเทคโนโลยีและธุรกิจดิจิทัล',
     label_en: 'Tech & Digital Business',
     color: '#2F6FED',
     is_active: true,
-    order_index: 1,
+    order_index: 3,
     sources: [
       createAggregateSource('tech-business', 'ข่าวเทคโนโลยีและธุรกิจดิจิทัล'),
       ...techBusinessSources,
@@ -232,19 +258,6 @@ export const ALL_FEED_GROUPS: FeedGroup[] = [
       ...educationSources,
     ],
   },
-  // #15
-  {
-    key: 'economy-business',
-    label: 'ข่าวเศรษฐกิจ ธุรกิจ การตลาด',
-    label_en: 'Economy & Business',
-    color: '#d97706',
-    is_active: true,
-    order_index: 15,
-    sources: [
-      createAggregateSource('economy-business', 'ข่าวเศรษฐกิจ ธุรกิจ การตลาด'),
-      ...economySources,
-    ],
-  },
   // #16
   {
     key: 'health-medical',
@@ -321,19 +334,6 @@ export const ALL_FEED_GROUPS: FeedGroup[] = [
     sources: [
       createAggregateSource('environment-energy', 'ข่าวสิ่งแวดล้อมและพลังงาน'),
       ...environmentEnergySources,
-    ],
-  },
-  // #22
-  {
-    key: 'politics',
-    label: 'ข่าวการเมือง',
-    label_en: 'Politics News',
-    color: '#dc2626',
-    is_active: false,
-    order_index: 22,
-    sources: [
-      createAggregateSource('politics', 'ข่าวการเมือง'),
-      ...politicsSources,
     ],
   },
   // #23

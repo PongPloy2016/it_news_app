@@ -7,29 +7,35 @@ import {
   Easing,
   FlatList,
   Image,
+  Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Pressable,
+  ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { useNews } from '../../store/NewsContext';
 import { getCategoryVisual } from '../../config/categoryVisuals';
+import { withAlpha } from '../../screens/latest/constants';
+import { useNews } from '../../store/NewsContext';
 import { NewsArticle } from '../../types';
-import { formatRelative, formatThaiDate, sanitizeImageUrl } from '../../utils/content';
 import { getDiverseArticleImage } from '../../utils/articleVisuals';
-
+import { formatRelative, sanitizeImageUrl } from '../../utils/content';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
-const SLIDER_WIDTH = SCREEN_WIDTH - 32;
-const SLIDER_HEIGHT = 240;
+const CARD_WIDTH = SCREEN_WIDTH - 32;
+const HORIZONTAL_CARD_WIDTH = Math.min(198, Math.max(162, Math.round(SCREEN_WIDTH * 0.45)));
 
 function cleanAuthorDisplayName(rawAuthor?: string): string {
   if (!rawAuthor) return '';
   const name = rawAuthor.split('·')[0]?.trim() || '';
   if (name.includes('@')) {
     const lower = name.toLowerCase();
+    if (lower.includes('dailynews')) return 'Dailynews';
+    if (lower.includes('thairath')) return 'ไทยรัฐ';
+    if (lower.includes('matichon')) return 'มติชน';
     if (lower.includes('thaipbs')) return 'Thai PBS';
     if (lower.includes('blognone')) return 'Blognone';
     if (lower.includes('droidsans')) return 'DroidSans';
@@ -42,6 +48,45 @@ function cleanAuthorDisplayName(rawAuthor?: string): string {
     }
   }
   return name;
+}
+
+function SourceAvatar({
+  author,
+  size = 20,
+  scale = 1,
+}: {
+  author?: string;
+  size?: number;
+  scale?: number;
+}) {
+  const cleanName = cleanAuthorDisplayName(author) || 'News';
+  const initial = cleanName.charAt(0).toUpperCase();
+
+  const colorsList = ['#DC2626', '#2563EB', '#059669', '#D97706', '#7C3AED', '#DB2777', '#0891B2'];
+  let hash = 0;
+  for (let i = 0; i < cleanName.length; i++) {
+    hash = (hash << 5) - hash + cleanName.charCodeAt(i);
+  }
+  const color = colorsList[Math.abs(hash) % colorsList.length];
+  const actualSize = size * scale;
+
+  return (
+    <View
+      style={{
+        width: actualSize,
+        height: actualSize,
+        borderRadius: actualSize / 2,
+        backgroundColor: color,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginRight: 6,
+      }}
+    >
+      <Text style={{ color: '#FFFFFF', fontSize: actualSize * 0.56, fontWeight: '800' }}>
+        {initial}
+      </Text>
+    </View>
+  );
 }
 
 interface Props {
@@ -68,7 +113,7 @@ function HeroCardPressable({
 
   const handlePressIn = () => {
     Animated.spring(scaleAnim, {
-      toValue: 0.982,
+      toValue: 0.985,
       friction: 8,
       tension: 100,
       useNativeDriver: true,
@@ -96,17 +141,19 @@ function HeroCardPressable({
 function AnimatedIndicatorDot({
   isActive,
   onPress,
-  styles,
+  activeColor,
+  inactiveColor,
 }: {
   isActive: boolean;
   onPress: () => void;
-  styles: any;
+  activeColor: string;
+  inactiveColor: string;
 }) {
-  const widthAnim = useRef(new Animated.Value(isActive ? 26 : 6)).current;
+  const widthAnim = useRef(new Animated.Value(isActive ? 24 : 6)).current;
 
   useEffect(() => {
     Animated.spring(widthAnim, {
-      toValue: isActive ? 26 : 6,
+      toValue: isActive ? 24 : 6,
       friction: 7,
       tension: 90,
       useNativeDriver: false,
@@ -114,116 +161,42 @@ function AnimatedIndicatorDot({
   }, [isActive, widthAnim]);
 
   return (
-    <Pressable onPress={onPress} hitSlop={6}>
+    <Pressable onPress={onPress} hitSlop={8}>
       <Animated.View
         style={[
           styles.dashIndicator,
-          isActive ? styles.dashActive : styles.dashInactive,
-          { width: widthAnim },
+          {
+            width: widthAnim,
+            backgroundColor: isActive ? activeColor : inactiveColor,
+          },
         ]}
       />
     </Pressable>
   );
 }
 
-function AnimatedHighlightCard({
-  children,
-  onPress,
-  style,
-  index,
-}: {
-  children: React.ReactNode;
-  onPress: () => void;
-  style?: any;
-  index: number;
-}) {
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(14)).current;
-
-  useEffect(() => {
-    const delay = Math.min(index * 60, 360);
-    const timer = setTimeout(() => {
-      Animated.parallel([
-        Animated.timing(fadeAnim, {
-          toValue: 1,
-          duration: 320,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.spring(translateY, {
-          toValue: 0,
-          friction: 7,
-          tension: 80,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    }, delay);
-
-    return () => clearTimeout(timer);
-  }, [fadeAnim, translateY, index]);
-
-  const handlePressIn = () => {
-    Animated.spring(scaleAnim, {
-      toValue: 0.975,
-      friction: 8,
-      tension: 100,
-      useNativeDriver: true,
-    }).start();
-  };
-
-  const handlePressOut = () => {
-    Animated.spring(scaleAnim, {
-      toValue: 1,
-      friction: 8,
-      tension: 100,
-      useNativeDriver: true,
-    }).start();
-  };
-
-  return (
-    <Animated.View
-      style={{
-        opacity: fadeAnim,
-        transform: [{ translateY }, { scale: scaleAnim }],
-      }}
-    >
-      <Pressable onPress={onPress} onPressIn={handlePressIn} onPressOut={handlePressOut} style={style}>
-        {children}
-      </Pressable>
-    </Animated.View>
-  );
-}
-
 export function HeroShowcase({ heroArticles, highlightArticles, onPressArticle }: Props) {
-  const { colors, scale, isDark, feedGroups, resolvedLanguage } = useNews();
+  const { colors, scale, resolvedLanguage, feedGroups, toggleBookmark, bookmarks } = useNews();
+  const [imageErrors, setImageErrors] = useState<Record<string, number>>({});
+  const [menuArticle, setMenuArticle] = useState<NewsArticle | null>(null);
+
   const [activeSlide, setActiveSlide] = useState(0);
   const sliderRef = useRef<FlatList<NewsArticle>>(null);
-  const [imageErrors, setImageErrors] = useState<Record<string, number>>({});
+  const isInteractingRef = useRef(false);
+  const isEn = resolvedLanguage === 'en';
 
-  useEffect(() => {
-    if (heroArticles.length <= 1) return;
-
-    const timer = setInterval(() => {
-      setActiveSlide((prev) => {
-        const next = (prev + 1) % heroArticles.length;
-        sliderRef.current?.scrollToIndex({ index: next, animated: true });
-        return next;
+  const handleShare = async (article: NewsArticle) => {
+    try {
+      await Share.share({
+        title: article.title,
+        message: `${article.title}\n${article.link}`,
+        url: article.link,
       });
-    }, 5500);
-
-    return () => clearInterval(timer);
-  }, [heroArticles.length]);
-
-  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const slideIndex = Math.round(event.nativeEvent.contentOffset.x / SLIDER_WIDTH);
-    if (slideIndex !== activeSlide && slideIndex >= 0 && slideIndex < heroArticles.length) {
-      setActiveSlide(slideIndex);
-    }
+    } catch {}
+    setMenuArticle(null);
   };
 
   const getArticleCategoryInfo = (article: NewsArticle) => {
-    // 1. Try matching author to active feedGroups from settings
     if (article.author) {
       const authorLower = article.author.toLowerCase();
       const matched = feedGroups.find((g) =>
@@ -245,7 +218,6 @@ export function HeroShowcase({ heroArticles, highlightArticles, onPressArticle }
       }
     }
 
-    // 2. Try matching article link domain to feedGroups sources
     if (article.link) {
       try {
         const articleHost = new URL(article.link).hostname.toLowerCase().replace(/^www\./, '');
@@ -272,33 +244,24 @@ export function HeroShowcase({ heroArticles, highlightArticles, onPressArticle }
       } catch {}
     }
 
-    // 3. Fallback: ONLY match against groups that actually exist in the user's active feedGroups setting
     const textToScan = `${article.title} ${article.description || ''}`.toLowerCase();
     const groupKeys = new Set(feedGroups.map((g) => g.key));
 
     let detectedKey: string | null = null;
-    if (groupKeys.has('mobile') && /มือถือ|phone|oneui|samsung|apple|iphone|ipad|android|xiaomi|oppo|vivo/i.test(textToScan)) {
+    if (groupKeys.has('politics') && /การเมือง|รัฐบาล|ครม|นายก|สภา|พรรค/i.test(textToScan)) {
+      detectedKey = 'politics';
+    } else if (groupKeys.has('economy-business') && /เศรษฐกิจ|ตลาดหุ้น|การเงิน|หุ้น|เงินเฟ้อ|พาณิชย์/i.test(textToScan)) {
+      detectedKey = 'economy-business';
+    } else if (groupKeys.has('mobile') && /มือถือ|phone|oneui|samsung|apple|iphone|ipad|android|xiaomi|oppo|vivo/i.test(textToScan)) {
       detectedKey = 'mobile';
-    } else if (groupKeys.has('developer-coding') && /โปรแกรมมิ่ง|developer|coding|github|open source|linux|api|code|typescript|python/i.test(textToScan)) {
-      detectedKey = 'developer-coding';
-    } else if (groupKeys.has('fintech-crypto') && /บิตคอยน์|bitcoin|crypto|คริปโท|blockchain|fintech|การเงิน|หุ้น|สินทรัพย์/i.test(textToScan)) {
-      detectedKey = 'fintech-crypto';
-    } else if (groupKeys.has('weather-forecast') && /ฝน|น้ำท่วม|พายุ|อากาศ|pm2\.5|tmd|สภาพอากาศ/i.test(textToScan)) {
-      detectedKey = 'weather-forecast';
-    } else if (groupKeys.has('agriculture') && /เกษตร|ชาวนา|พืช|ปศุสัตว์|ข้าว|เพาะปลูก/i.test(textToScan)) {
-      detectedKey = 'agriculture';
-    } else if (groupKeys.has('education') && /การศึกษา|โรงเรียน|มหาวิทยาลัย|ครู|นักเรียน|สอบ|ทุนการศึกษา/i.test(textToScan)) {
-      detectedKey = 'education';
-    } else if (groupKeys.has('international') && /ต่างประเทศ|global|us|china|eu|japan/i.test(textToScan)) {
-      detectedKey = 'international';
-    } else if (groupKeys.has('thai-news') && /ไทย|กทม|รัฐบาล|สำนักข่าว/i.test(textToScan)) {
-      detectedKey = 'thai-news';
+    } else if (groupKeys.has('tech-business') && /เทคโนโลยี|ไอที|สตาร์ทอัป|tech|digital/i.test(textToScan)) {
+      detectedKey = 'tech-business';
     }
 
     const fallbackGroup = feedGroups[0] || {
-      key: 'tech-business',
-      label: 'เทคโนโลยีและธุรกิจดิจิทัล',
-      color: '#2F6FED',
+      key: 'hot',
+      label: 'ข่าวทั่วไป',
+      color: '#ed6031',
     };
     const finalGroup = (detectedKey && feedGroups.find((g) => g.key === detectedKey)) || fallbackGroup;
     const visual = getCategoryVisual(finalGroup.key, finalGroup.label, finalGroup.color, resolvedLanguage);
@@ -325,181 +288,274 @@ export function HeroShowcase({ heroArticles, highlightArticles, onPressArticle }
     return getDiverseArticleImage(article, catKey, errorCount);
   };
 
-  const heroArticlesWithImages = useMemo(
-    () =>
-      heroArticles.map((a) => {
-        const errorCount = imageErrors[a.id] || 0;
-        const direct = sanitizeImageUrl(a.imageUrl);
-        const imgUri = direct || getDiverseArticleImage(a, resolveCategoryKey(a), errorCount);
-        return {
-          ...a,
-          imageUrl: a.imageUrl || imgUri,
-        };
-      }),
-    [heroArticles, imageErrors, feedGroups],
-  );
+  const allArticlesWithImages = useMemo(() => {
+    const combined = [...heroArticles, ...highlightArticles];
+    return combined.map((a) => {
+      const errorCount = imageErrors[a.id] || 0;
+      const direct = sanitizeImageUrl(a.imageUrl);
+      const imgUri = direct || getDiverseArticleImage(a, resolveCategoryKey(a), errorCount);
+      return {
+        ...a,
+        imageUrl: a.imageUrl || imgUri,
+      };
+    });
+  }, [heroArticles, highlightArticles, imageErrors, feedGroups]);
 
-  const highlightArticlesWithImages = useMemo(
-    () =>
-      highlightArticles.map((a) => {
-        const errorCount = imageErrors[a.id] || 0;
-        const direct = sanitizeImageUrl(a.imageUrl);
-        const imgUri = direct || getDiverseArticleImage(a, resolveCategoryKey(a), errorCount);
-        return {
-          ...a,
-          imageUrl: a.imageUrl || imgUri,
-        };
-      }),
-    [highlightArticles, imageErrors, feedGroups],
+  // 1. Auto-sliding articles list (Up to 5 hero articles)
+  const slideArticles = useMemo(() => {
+    if (heroArticles.length > 1) return heroArticles.slice(0, 5);
+    if (heroArticles.length === 1 && highlightArticles.length > 0) {
+      return [heroArticles[0], ...highlightArticles.slice(0, 4)];
+    }
+    return heroArticles;
+  }, [heroArticles, highlightArticles]);
+
+  // 2. Horizontal Ranked Trending Shelf (เลื่อนซ้ายขวาได้)
+  const slideIds = useMemo(() => new Set(slideArticles.map((s) => s.id)), [slideArticles]);
+  const horizontalArticles = useMemo(() => {
+    const remaining = highlightArticles.filter((a) => !slideIds.has(a.id));
+    if (remaining.length >= 2) return remaining.slice(0, 8);
+    if (remaining.length > 0) {
+      const remainingIdSet = new Set(remaining.map((r) => r.id));
+      const fillers = highlightArticles.filter((h) => !remainingIdSet.has(h.id));
+      return [...remaining, ...fillers].slice(0, 8);
+    }
+    return highlightArticles.slice(0, 8);
+  }, [highlightArticles, slideIds]);
+
+  // 3. Remaining Numbered Highlights
+  const usedIds = useMemo(
+    () => new Set([...slideArticles.map((s) => s.id), ...horizontalArticles.map((g) => g.id)]),
+    [slideArticles, horizontalArticles],
   );
+  const remainingHighlights = useMemo(() => {
+    return highlightArticles.filter((a) => !usedIds.has(a.id)).slice(0, 4);
+  }, [highlightArticles, usedIds]);
+
+  // Auto-Slide Timer: Automatically slides every 5 seconds
+  useEffect(() => {
+    if (slideArticles.length <= 1) return;
+
+    const timer = setInterval(() => {
+      if (isInteractingRef.current) return;
+      setActiveSlide((prev) => {
+        const next = (prev + 1) % slideArticles.length;
+        try {
+          sliderRef.current?.scrollToIndex({ index: next, animated: true });
+        } catch {}
+        return next;
+      });
+    }, 5000);
+
+    return () => clearInterval(timer);
+  }, [slideArticles.length]);
+
+  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const slideIndex = Math.round(event.nativeEvent.contentOffset.x / CARD_WIDTH);
+    if (slideIndex !== activeSlide && slideIndex >= 0 && slideIndex < slideArticles.length) {
+      setActiveSlide(slideIndex);
+    }
+  };
 
   if (heroArticles.length === 0 && highlightArticles.length === 0) return null;
 
   return (
     <View style={styles.container}>
-      {/* ================= 1. HERO SLIDER CAROUSEL ================= */}
-      {heroArticles.length > 0 && (
-        <View style={styles.sliderWrapper}>
+      {/* ================= 1. MAGAZINE FULL-BLEED HERO CAROUSEL ================= */}
+      {slideArticles.length > 0 && (
+        <View style={styles.sliderContainer}>
           <FlatList
             ref={sliderRef}
-            data={heroArticles}
+            data={slideArticles}
             horizontal
-            pagingEnabled
             showsHorizontalScrollIndicator={false}
-            onMomentumScrollEnd={handleScroll}
-            keyExtractor={(item) => `hero-${item.id}`}
+            snapToInterval={CARD_WIDTH}
+            decelerationRate="fast"
+            disableIntervalMomentum={true}
+            onScrollBeginDrag={() => {
+              isInteractingRef.current = true;
+            }}
+            onScrollEndDrag={() => {
+              setTimeout(() => {
+                isInteractingRef.current = false;
+              }, 3500);
+            }}
+            onMomentumScrollEnd={(e) => {
+              handleScroll(e);
+              setTimeout(() => {
+                isInteractingRef.current = false;
+              }, 3500);
+            }}
+            keyExtractor={(item) => `slide-hero-${item.id}`}
             getItemLayout={(_, index) => ({
-              length: SLIDER_WIDTH,
-              offset: SLIDER_WIDTH * index,
+              length: CARD_WIDTH,
+              offset: CARD_WIDTH * index,
               index,
             })}
-            renderItem={({ item }) => {
-              const itemCat = getArticleCategoryInfo(item);
-              const authorLabel = cleanAuthorDisplayName(item.author);
+            renderItem={({ item, index }) => {
               const imgUri = getImageUrl(item);
-              const hasPermanentError = (imageErrors[item.id] || 0) >= 3;
+              const authorLabel = cleanAuthorDisplayName(item.author);
+              const catInfo = getArticleCategoryInfo(item);
+              const isBookmarked = Boolean(bookmarks[item.id]);
 
               return (
                 <HeroCardPressable
                   onPress={() =>
                     onPressArticle(
                       { ...item, imageUrl: item.imageUrl || imgUri },
-                      heroArticlesWithImages,
-                      'hero',
-                      'ข่าวเด่นประจำวัน',
+                      allArticlesWithImages,
+                      catInfo.key,
+                      catInfo.label,
                     )
                   }
                   style={[
-                    styles.slideCard,
-                    { width: SLIDER_WIDTH, backgroundColor: colors.surfaceVariant },
+                    styles.heroMagazineCard,
+                    {
+                      width: CARD_WIDTH,
+                      backgroundColor: colors.surfaceVariant,
+                      borderColor: colors.border,
+                    },
                   ]}
                 >
-                  {hasPermanentError ? (
-                    <View style={[styles.slideImage, styles.fallbackHeroWrap, { backgroundColor: colors.surfaceVariant }]}>
-                      <MaterialCommunityIcons name="newspaper-variant-outline" size={44 * scale} color={colors.muted} />
-                    </View>
-                  ) : (
-                    <Image
-                      source={{ uri: imgUri }}
-                      style={styles.slideImage}
-                      resizeMode="cover"
-                      onError={() =>
-                        setImageErrors((prev) => ({
-                          ...prev,
-                          [item.id]: (prev[item.id] || 0) + 1,
-                        }))
-                      }
-                    />
-                  )}
-
-                  {/* Gradient Overlay for high-contrast headline readability */}
-                  <LinearGradient
-                    colors={['transparent', 'rgba(10, 14, 23, 0.35)', 'rgba(10, 14, 23, 0.78)', 'rgba(10, 14, 23, 0.96)']}
-                    locations={[0, 0.32, 0.65, 1]}
-                    style={styles.gradientOverlay}
+                  <Image
+                    source={{ uri: imgUri }}
+                    style={styles.heroCoverImage}
+                    resizeMode="cover"
+                    onError={() =>
+                      setImageErrors((prev) => ({
+                        ...prev,
+                        [item.id]: (prev[item.id] || 0) + 1,
+                      }))
+                    }
                   />
 
-                  {/* Top Slide Counter Badge */}
-                  {heroArticles.length > 1 && (
-                    <View style={styles.topSlideBadge}>
-                      <MaterialCommunityIcons name="lightning-bolt" size={11 * scale} color="#FDE047" />
-                      <Text style={[styles.topSlideBadgeText, { fontSize: 10 * scale }]}>
-                        ข่าวเด่น {activeSlide + 1}/{heroArticles.length}
-                      </Text>
-                    </View>
-                  )}
+                  <LinearGradient
+                    colors={[
+                      'rgba(8, 12, 22, 0.25)',
+                      'rgba(8, 12, 22, 0.42)',
+                      'rgba(8, 12, 22, 0.94)',
+                    ]}
+                    locations={[0, 0.42, 1]}
+                    style={styles.heroOverlayGradient}
+                  >
+                    {/* Top Overlay Badges & Quick Actions */}
+                    <View style={styles.heroTopRow}>
+                      <View style={styles.heroBadgesRow}>
+                        <View
+                          style={[
+                            styles.heroCatBadge,
+                            { backgroundColor: catInfo.color },
+                          ]}
+                        >
+                          <MaterialCommunityIcons
+                            name={catInfo.icon}
+                            size={11 * scale}
+                            color="#FFFFFF"
+                          />
+                          <Text
+                            numberOfLines={1}
+                            style={[styles.heroCatBadgeText, { fontSize: 10.5 * scale }]}
+                          >
+                            {catInfo.label}
+                          </Text>
+                        </View>
 
-                  {/* Floating Content */}
-                  <View style={styles.slideContent}>
-                    {/* Sub-Category Badge + Source Pill */}
-                    <View style={styles.slideBadgesRow}>
-                      <View style={[styles.subCategoryBadge, { backgroundColor: itemCat.color }]}>
-                        <MaterialCommunityIcons
-                          name={itemCat.icon}
-                          size={10.5 * scale}
-                          color="#FFFFFF"
-                          style={{ marginRight: 3 }}
-                        />
-                        <Text style={[styles.subCategoryBadgeText, { fontSize: 9.5 * scale }]}>
-                          {itemCat.label}
+                        {index === 0 && (
+                          <View style={styles.featuredTag}>
+                            <MaterialCommunityIcons
+                              name="star-four-points"
+                              size={10 * scale}
+                              color="#FDE047"
+                            />
+                            <Text style={[styles.featuredTagText, { fontSize: 10 * scale }]}>
+                              {isEn ? 'TOP STORY' : 'เรื่องเด่น'}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+
+                      <View style={styles.heroQuickActions}>
+                        {slideArticles.length > 1 && (
+                          <View style={styles.slideCounterPill}>
+                            <Text style={[styles.slideCounterText, { fontSize: 10 * scale }]}>
+                              {index + 1}/{slideArticles.length}
+                            </Text>
+                          </View>
+                        )}
+
+                        <Pressable
+                          hitSlop={8}
+                          onPress={() => toggleBookmark(item)}
+                          style={styles.heroGlassIconBtn}
+                          accessibilityLabel={isBookmarked ? 'ลบออกจากบุ๊กมาร์ก' : 'บันทึกข่าวนี้'}
+                        >
+                          <MaterialCommunityIcons
+                            name={isBookmarked ? 'bookmark' : 'bookmark-outline'}
+                            size={16 * scale}
+                            color={isBookmarked ? '#FDE047' : '#FFFFFF'}
+                          />
+                        </Pressable>
+
+                        <Pressable
+                          hitSlop={8}
+                          onPress={() => setMenuArticle(item)}
+                          style={styles.heroGlassIconBtn}
+                          accessibilityLabel="ตัวเลือกเพิ่มเติม"
+                        >
+                          <MaterialCommunityIcons
+                            name="dots-horizontal"
+                            size={16 * scale}
+                            color="#FFFFFF"
+                          />
+                        </Pressable>
+                      </View>
+                    </View>
+
+                    {/* Bottom Overlay Headline & Source */}
+                    <View style={styles.heroBottomWrap}>
+                      <View style={styles.heroSourceRow}>
+                        <SourceAvatar author={item.author} size={18} scale={scale} />
+                        <Text
+                          numberOfLines={1}
+                          style={[styles.heroSourceText, { fontSize: 12 * scale }]}
+                        >
+                          {authorLabel || catInfo.label}
+                        </Text>
+                        <Text style={styles.heroMetaDot}>•</Text>
+                        <Text style={[styles.heroTimeText, { fontSize: 11.5 * scale }]}>
+                          {item.publishedMillis ? formatRelative(item.publishedMillis) : 'ล่าสุด'}
                         </Text>
                       </View>
 
-                      {authorLabel ? (
-                        <View style={styles.kickerPill}>
-                          <Text style={[styles.kickerText, { fontSize: 9.5 * scale }]}>
-                            {authorLabel}
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-
-                    {/* Bold Title */}
-                    <Text
-                      numberOfLines={3}
-                      style={[styles.slideTitle, { fontSize: 16.5 * scale }]}
-                    >
-                      {item.title}
-                    </Text>
-
-                    {/* Author & Timestamp */}
-                    <View style={styles.metaRow}>
-                      <MaterialCommunityIcons name="calendar-outline" size={12 * scale} color="#94A3B8" />
-                      <Text style={[styles.metaTime, { fontSize: 11 * scale }]}>
-                        {item.publishedMillis ? formatThaiDate(item.publishedMillis, { shortYear: true }) : 'วันนี้'}
+                      <Text
+                        numberOfLines={3}
+                        style={[
+                          styles.heroHeadline,
+                          { fontSize: 18 * scale, lineHeight: 26 * scale },
+                        ]}
+                      >
+                        {item.title}
                       </Text>
-                      <Text style={styles.metaDot}>•</Text>
-                      <MaterialCommunityIcons name="clock-outline" size={12 * scale} color="#94A3B8" />
-                      <Text style={[styles.metaTime, { fontSize: 11 * scale }]}>
-                        {item.publishedMillis ? formatRelative(item.publishedMillis) : 'ล่าสุด'}
-                      </Text>
-                      {item.readingTime ? (
-                        <>
-                          <Text style={styles.metaDot}>•</Text>
-                          <Text style={[styles.metaTime, { fontSize: 11 * scale }]}>
-                            อ่าน {item.readingTime} นาที
-                          </Text>
-                        </>
-                      ) : null}
                     </View>
-                  </View>
+                  </LinearGradient>
                 </HeroCardPressable>
               );
             }}
           />
 
-          {/* Slider Dash / Indicator Bar */}
-          {heroArticles.length > 1 && (
+          {/* Interactive Progress Indicators */}
+          {slideArticles.length > 1 && (
             <View style={styles.indicatorsRow}>
-              {heroArticles.map((_, idx) => (
+              {slideArticles.map((_, idx) => (
                 <AnimatedIndicatorDot
-                  key={`dot-${idx}`}
+                  key={`dot-indicator-${idx}`}
                   isActive={idx === activeSlide}
                   onPress={() => {
                     sliderRef.current?.scrollToIndex({ index: idx, animated: true });
                     setActiveSlide(idx);
                   }}
-                  styles={styles}
+                  activeColor={colors.primary}
+                  inactiveColor={withAlpha(colors.text, 0.18)}
                 />
               ))}
             </View>
@@ -507,128 +563,382 @@ export function HeroShowcase({ heroArticles, highlightArticles, onPressArticle }
         </View>
       )}
 
-      {/* ================= 2. TRENDING HIGHLIGHTS GRID ================= */}
-      {highlightArticles.length > 0 && (
-        <View style={styles.highlightsContainer}>
-          <View style={styles.highlightsHeader}>
-            <View style={styles.highlightsHeaderLeft}>
-              <MaterialCommunityIcons name="trending-up" size={18 * scale} color="#0EA5E9" />
-              <Text style={[styles.highlightsHeading, { color: isDark ? '#38BDF8' : '#0284C7', fontSize: 16.5 * scale }]}>
-                ประเด็นร้อนน่าสนใจ
+      {/* ================= 2. RANKED TRENDING HORIZONTAL SHELF ================= */}
+      {horizontalArticles.length > 0 && (
+        <View style={styles.horizontalSlideContainer}>
+          <View style={styles.shelfHeaderRow}>
+            <View style={styles.shelfTitleWrap}>
+              <View style={[styles.shelfIconBox, { backgroundColor: withAlpha('#F97316', 0.14) }]}>
+                <MaterialCommunityIcons name="fire" size={15 * scale} color="#F97316" />
+              </View>
+              <Text
+                style={[
+                  styles.shelfTitleText,
+                  { color: colors.text, fontSize: 15 * scale },
+                ]}
+              >
+                {isEn ? 'Trending Now' : 'กำลังมาแรง'}
               </Text>
             </View>
-            <View style={[styles.highlightsCountBadge, { backgroundColor: isDark ? 'rgba(14, 165, 233, 0.15)' : 'rgba(14, 165, 233, 0.08)' }]}>
-              <Text style={[styles.highlightsCountText, { fontSize: 11 * scale }]}>
-                {highlightArticles.length} ข่าวฮิต
+            <Text style={[styles.shelfSwipeHint, { color: colors.muted, fontSize: 11 * scale }]}>
+              {isEn ? 'Swipe →' : 'เลื่อนดู →'}
+            </Text>
+          </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            nestedScrollEnabled={true}
+            decelerationRate="fast"
+            snapToInterval={HORIZONTAL_CARD_WIDTH + 12}
+            snapToAlignment="start"
+            style={styles.horizontalSlideScroll}
+            contentContainerStyle={styles.horizontalSlideContent}
+          >
+            {horizontalArticles.map((article, idx) => {
+              const imgUri = getImageUrl(article);
+              const authorLabel = cleanAuthorDisplayName(article.author);
+              const catInfo = getArticleCategoryInfo(article);
+              const isBookmarked = Boolean(bookmarks[article.id]);
+
+              return (
+                <Pressable
+                  key={`horiz-slide-${article.id}-${idx}`}
+                  onPress={() =>
+                    onPressArticle(
+                      { ...article, imageUrl: article.imageUrl || imgUri },
+                      allArticlesWithImages,
+                      'trending',
+                      'กำลังมาแรง',
+                    )
+                  }
+                  style={({ pressed }) => [
+                    styles.horizontalSlideCard,
+                    {
+                      width: HORIZONTAL_CARD_WIDTH,
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                      opacity: pressed ? 0.92 : 1,
+                      transform: [{ scale: pressed ? 0.985 : 1 }],
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.horizontalSlideImageWrap,
+                      { backgroundColor: colors.surfaceVariant },
+                    ]}
+                  >
+                    <Image
+                      source={{ uri: imgUri }}
+                      style={styles.horizontalSlideImage}
+                      resizeMode="cover"
+                      onError={() =>
+                        setImageErrors((prev) => ({
+                          ...prev,
+                          [article.id]: (prev[article.id] || 0) + 1,
+                        }))
+                      }
+                    />
+                    <LinearGradient
+                      colors={['rgba(0,0,0,0.35)', 'transparent', 'rgba(0,0,0,0.45)']}
+                      style={StyleSheet.absoluteFill}
+                    />
+
+                    {/* Top-Left Rank Number */}
+                    <View
+                      style={[
+                        styles.rankBadge,
+                        { backgroundColor: idx < 3 ? '#EF4444' : 'rgba(15, 23, 42, 0.8)' },
+                      ]}
+                    >
+                      <Text style={[styles.rankBadgeText, { fontSize: 10.5 * scale }]}>
+                        #{idx + 1}
+                      </Text>
+                    </View>
+
+                    {/* Top-Right Bookmark Quick Toggle */}
+                    <Pressable
+                      hitSlop={6}
+                      onPress={() => toggleBookmark(article)}
+                      style={styles.cardCornerBookmark}
+                    >
+                      <MaterialCommunityIcons
+                        name={isBookmarked ? 'bookmark' : 'bookmark-outline'}
+                        size={14 * scale}
+                        color={isBookmarked ? '#FDE047' : '#FFFFFF'}
+                      />
+                    </Pressable>
+
+                    {/* Bottom-Left Category Tag */}
+                    <View
+                      style={[
+                        styles.horizCatTag,
+                        { backgroundColor: withAlpha(catInfo.color, 0.92) },
+                      ]}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.horizCatTagText, { fontSize: 9 * scale }]}
+                      >
+                        {catInfo.label}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.horizontalSlideContentWrap}>
+                    <Text
+                      numberOfLines={2}
+                      style={[
+                        styles.horizontalSlideTitle,
+                        {
+                          color: colors.text,
+                          fontSize: 13 * scale,
+                          lineHeight: 19 * scale,
+                        },
+                      ]}
+                    >
+                      {article.title}
+                    </Text>
+
+                    <View style={styles.horizontalSlideMetaRow}>
+                      <View style={styles.horizSourceWrap}>
+                        <SourceAvatar author={article.author} size={14} scale={scale} />
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            styles.horizontalSlidePublisherText,
+                            { color: colors.muted, fontSize: 10.5 * scale },
+                          ]}
+                        >
+                          {authorLabel || 'News'}
+                        </Text>
+                      </View>
+                      <Text
+                        style={[
+                          styles.horizontalSlideTime,
+                          { color: colors.muted, fontSize: 10 * scale },
+                        ]}
+                      >
+                        {article.publishedMillis ? formatRelative(article.publishedMillis) : 'ล่าสุด'}
+                      </Text>
+                    </View>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+
+      {/* ================= 3. NUMBERED TOP BRIEFS (ประเด็นร้อนน่าสนใจ) ================= */}
+      {remainingHighlights.length > 0 && (
+        <View style={styles.highlightsContainer}>
+          <View style={styles.shelfHeaderRow}>
+            <View style={styles.shelfTitleWrap}>
+              <View
+                style={[
+                  styles.shelfIconBox,
+                  { backgroundColor: withAlpha(colors.primary, 0.14) },
+                ]}
+              >
+                <MaterialCommunityIcons
+                  name="trending-up"
+                  size={15 * scale}
+                  color={colors.primary}
+                />
+              </View>
+              <Text
+                style={[
+                  styles.shelfTitleText,
+                  { color: colors.text, fontSize: 15 * scale },
+                ]}
+              >
+                {isEn ? 'Must-Read Briefs' : 'ประเด็นร้อนน่าสนใจ'}
               </Text>
             </View>
           </View>
 
-          <View style={styles.highlightsList}>
-            {highlightArticles.map((article, idx) => {
+          <View
+            style={[
+              styles.briefsCardBox,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            {remainingHighlights.map((article, idx) => {
               const imgUri = getImageUrl(article);
-              const articleCat = getArticleCategoryInfo(article);
               const authorLabel = cleanAuthorDisplayName(article.author);
+              const catInfo = getArticleCategoryInfo(article);
 
               return (
-                <AnimatedHighlightCard
+                <Pressable
                   key={`hl-${article.id}-${idx}`}
-                  index={idx}
                   onPress={() =>
                     onPressArticle(
                       { ...article, imageUrl: article.imageUrl || imgUri },
-                      highlightArticlesWithImages,
+                      allArticlesWithImages,
                       'trending',
                       'ประเด็นร้อนน่าสนใจ',
                     )
                   }
-                  style={[
-                    styles.highlightItem,
-                    {
-                      backgroundColor: isDark ? '#131D31' : colors.surface,
-                      borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : colors.border,
+                  style={({ pressed }) => [
+                    styles.briefRow,
+                    idx < remainingHighlights.length - 1 && {
+                      borderBottomWidth: StyleSheet.hairlineWidth,
+                      borderBottomColor: colors.border,
                     },
+                    pressed && { backgroundColor: withAlpha(colors.primary, 0.06) },
                   ]}
                 >
+                  {/* Rank Number */}
+                  <Text
+                    style={[
+                      styles.briefNumber,
+                      { color: colors.primary, fontSize: 16 * scale },
+                    ]}
+                  >
+                    {String(idx + 1).padStart(2, '0')}
+                  </Text>
+
                   <View style={styles.highlightBody}>
                     <Text
-                      numberOfLines={3}
-                      style={[styles.highlightTitle, { color: colors.text, fontSize: 13.5 * scale }]}
+                      numberOfLines={2}
+                      style={[
+                        styles.highlightTitle,
+                        {
+                          color: colors.text,
+                          fontSize: 13.5 * scale,
+                          lineHeight: 19.5 * scale,
+                        },
+                      ]}
                     >
                       {article.title}
                     </Text>
 
                     <View style={styles.highlightMetaRow}>
-                      <View style={[styles.highlightSubBadge, { backgroundColor: articleCat.color }]}>
-                        <MaterialCommunityIcons
-                          name={articleCat.icon}
-                          size={9 * scale}
-                          color="#FFFFFF"
-                          style={{ marginRight: 3 }}
-                        />
-                        <Text style={[styles.highlightSubBadgeText, { fontSize: 9 * scale }]}>
-                          {articleCat.label}
-                        </Text>
-                      </View>
-
-                      {authorLabel ? (
-                        <>
-                          <Text style={[styles.highlightDot, { color: colors.muted }]}>•</Text>
-                          <Text
-                            numberOfLines={1}
-                            style={[styles.highlightAuthor, { color: colors.muted, fontSize: 9.5 * scale }]}
-                          >
-                            {authorLabel}
-                          </Text>
-                        </>
-                      ) : null}
-
-                      {article.publishedMillis ? (
-                        <>
-                          <Text style={[styles.highlightDot, { color: colors.muted }]}>•</Text>
-                          <Text
-                            numberOfLines={1}
-                            style={[styles.highlightTime, { color: colors.muted, fontSize: 9.5 * scale }]}
-                          >
-                            {formatRelative(article.publishedMillis)}
-                          </Text>
-                        </>
-                      ) : null}
+                      <View
+                        style={[
+                          styles.briefCatDot,
+                          { backgroundColor: catInfo.color },
+                        ]}
+                      />
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.highlightAuthor,
+                          { color: colors.muted, fontSize: 10.5 * scale },
+                        ]}
+                      >
+                        {authorLabel || catInfo.label}
+                      </Text>
+                      <Text style={[styles.highlightDot, { color: colors.muted }]}>•</Text>
+                      <Text
+                        style={[
+                          styles.highlightTime,
+                          { color: colors.muted, fontSize: 10.5 * scale },
+                        ]}
+                      >
+                        {article.publishedMillis ? formatRelative(article.publishedMillis) : 'ล่าสุด'}
+                      </Text>
                     </View>
                   </View>
 
-                  {(imageErrors[article.id] || 0) >= 3 ? (
-                    <View style={[styles.highlightThumb, styles.highlightFallbackWrap, { backgroundColor: colors.surfaceVariant }]}>
-                      <MaterialCommunityIcons name="newspaper-variant-outline" size={24 * scale} color={colors.primary} />
-                    </View>
-                  ) : (
-                    <View style={[styles.highlightThumb, { backgroundColor: colors.surfaceVariant, overflow: 'hidden' }]}>
-                      <Image
-                        source={{ uri: imgUri }}
-                        style={styles.highlightThumb}
-                        resizeMode="cover"
-                        onError={() =>
-                          setImageErrors((prev) => ({
-                            ...prev,
-                            [article.id]: (prev[article.id] || 0) + 1,
-                          }))
-                        }
-                      />
-                    </View>
-                  )}
-
-                  <MaterialCommunityIcons
-                    name="chevron-right"
-                    size={18 * scale}
-                    color={isDark ? '#475569' : '#CBD5E1'}
-                    style={styles.highlightChevron}
-                  />
-                </AnimatedHighlightCard>
+                  <View
+                    style={[
+                      styles.highlightThumbWrap,
+                      { backgroundColor: colors.surfaceVariant },
+                    ]}
+                  >
+                    <Image
+                      source={{ uri: imgUri }}
+                      style={styles.highlightThumb}
+                      resizeMode="cover"
+                    />
+                  </View>
+                </Pressable>
               );
             })}
           </View>
         </View>
       )}
+
+      {/* ================= 4. OPTIONS MODAL (ACTION SHEET) ================= */}
+      <Modal
+        visible={Boolean(menuArticle)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuArticle(null)}
+      >
+        <Pressable style={styles.modalOverlay} onPress={() => setMenuArticle(null)}>
+          <View
+            style={[
+              styles.modalSheet,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            {menuArticle && (
+              <>
+                <Text
+                  numberOfLines={2}
+                  style={[styles.modalTitle, { color: colors.text, fontSize: 14 * scale }]}
+                >
+                  {menuArticle.title}
+                </Text>
+
+                <View style={styles.modalActions}>
+                  <Pressable
+                    style={styles.modalActionItem}
+                    onPress={() => {
+                      toggleBookmark(menuArticle);
+                      setMenuArticle(null);
+                    }}
+                  >
+                    <MaterialCommunityIcons
+                      name={bookmarks[menuArticle.id] ? 'bookmark-check' : 'bookmark-outline'}
+                      size={20 * scale}
+                      color={bookmarks[menuArticle.id] ? colors.primary : colors.text}
+                      style={{ marginRight: 12 }}
+                    />
+                    <Text style={[styles.modalActionText, { color: colors.text, fontSize: 14 * scale }]}>
+                      {bookmarks[menuArticle.id] ? 'ลบออกจากบุ๊กมาร์ก' : 'บันทึกข่าวนี้'}
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    style={styles.modalActionItem}
+                    onPress={() => void handleShare(menuArticle)}
+                  >
+                    <MaterialCommunityIcons
+                      name="share-variant-outline"
+                      size={20 * scale}
+                      color={colors.text}
+                      style={{ marginRight: 12 }}
+                    />
+                    <Text style={[styles.modalActionText, { color: colors.text, fontSize: 14 * scale }]}>
+                      แชร์ข่าว
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    style={[styles.modalCloseBtn, { borderTopColor: colors.border }]}
+                    onPress={() => setMenuArticle(null)}
+                  >
+                    <Text style={[styles.modalCloseText, { color: colors.muted, fontSize: 13.5 * scale }]}>
+                      ปิด
+                    </Text>
+                  </Pressable>
+                </View>
+              </>
+            )}
+          </View>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -637,219 +947,361 @@ const styles = StyleSheet.create({
   container: {
     marginBottom: 16,
   },
-  sliderWrapper: {
-    position: 'relative',
-    marginBottom: 12,
+  sliderContainer: {
+    marginBottom: 6,
   },
-  slideCard: {
-    height: SLIDER_HEIGHT,
-    borderRadius: 22,
+  // Full-Bleed Magazine Hero Card
+  heroMagazineCard: {
+    height: 242,
+    borderRadius: 20,
     overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
     position: 'relative',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 8,
+    elevation: 4,
   },
-  slideImage: {
-    ...StyleSheet.absoluteFill,
+  heroCoverImage: {
     width: '100%',
     height: '100%',
-  },
-  gradientOverlay: {
-    ...StyleSheet.absoluteFill,
-  },
-  slideContent: {
     position: 'absolute',
-    bottom: 0,
+    top: 0,
     left: 0,
-    right: 0,
+  },
+  heroOverlayGradient: {
+    flex: 1,
+    justifyContent: 'space-between',
     padding: 14,
   },
-  slideBadgesRow: {
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  heroBadgesRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginBottom: 6,
-    flexWrap: 'wrap',
+    flexShrink: 1,
   },
-  subCategoryBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 7,
-    paddingVertical: 2.5,
-    borderRadius: 5,
-  },
-  subCategoryBadgeText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    letterSpacing: 0.2,
-  },
-  kickerPill: {
-    backgroundColor: 'rgba(15, 23, 42, 0.72)',
-    paddingHorizontal: 7,
-    paddingVertical: 2.5,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-  },
-  kickerText: {
-    color: '#E2E8F0',
-    fontWeight: '700',
-    letterSpacing: 0.2,
-  },
-  slideTitle: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    lineHeight: 22,
-    marginBottom: 6,
-    textShadowColor: 'rgba(0, 0, 0, 0.75)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
-  },
-  metaRow: {
+  heroCatBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
   },
-  metaTime: {
-    color: '#CBD5E1',
-    fontWeight: '500',
+  heroCatBadgeText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    letterSpacing: 0.2,
   },
-  metaDot: {
-    color: '#64748B',
-    marginHorizontal: 3,
+  featuredTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
   },
+  featuredTagText: {
+    color: '#FDE047',
+    fontWeight: '800',
+  },
+  heroQuickActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  slideCounterPill: {
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: 999,
+  },
+  slideCounterText: {
+    color: '#F8FAFC',
+    fontWeight: '800',
+  },
+  heroGlassIconBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(15, 23, 42, 0.62)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+  },
+  heroBottomWrap: {
+    paddingTop: 12,
+  },
+  heroSourceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  heroSourceText: {
+    color: '#F1F5F9',
+    fontWeight: '700',
+    maxWidth: 160,
+  },
+  heroMetaDot: {
+    color: 'rgba(241, 245, 249, 0.65)',
+    marginHorizontal: 6,
+  },
+  heroTimeText: {
+    color: 'rgba(241, 245, 249, 0.82)',
+    fontWeight: '600',
+  },
+  heroHeadline: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    letterSpacing: -0.3,
+    textShadowColor: 'rgba(0, 0, 0, 0.45)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+
+  // Indicators Row
   indicatorsRow: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
     gap: 6,
     marginTop: 10,
-    marginBottom: 4,
+    marginBottom: 14,
   },
   dashIndicator: {
-    height: 6,
-    borderRadius: 999,
+    height: 5.5,
+    borderRadius: 3,
   },
-  dashActive: {
-    width: 26,
-    backgroundColor: '#0EA5E9',
-  },
-  dashInactive: {
-    width: 6,
-    backgroundColor: 'rgba(14, 165, 233, 0.28)',
-  },
-  highlightsContainer: {
-    marginTop: 8,
-  },
-  highlightsHeader: {
+
+  // Shared Shelf Header
+  shelfHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 10,
   },
-  highlightsHeaderLeft: {
+  shelfTitleWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 7,
   },
-  highlightsHeading: {
+  shelfIconBox: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shelfTitleText: {
     fontWeight: '800',
     letterSpacing: -0.2,
   },
-  highlightsList: {
-    gap: 10,
+  shelfSwipeHint: {
+    fontWeight: '600',
   },
-  highlightItem: {
+
+  // Horizontal Trending Shelf
+  horizontalSlideContainer: {
+    marginBottom: 16,
+  },
+  horizontalSlideScroll: {
+    marginHorizontal: -16,
+  },
+  horizontalSlideContent: {
+    paddingHorizontal: 16,
+    gap: 12,
+  },
+  horizontalSlideCard: {
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  horizontalSlideImageWrap: {
+    width: '100%',
+    height: 108,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  horizontalSlideImage: {
+    width: '100%',
+    height: '100%',
+  },
+  rankBadge: {
+    position: 'absolute',
+    top: 7,
+    left: 7,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  rankBadgeText: {
+    color: '#FFFFFF',
+    fontWeight: '900',
+  },
+  cardCornerBookmark: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  horizCatTag: {
+    position: 'absolute',
+    bottom: 6,
+    left: 7,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 5,
+    maxWidth: 110,
+  },
+  horizCatTagText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
+  horizontalSlideContentWrap: {
+    padding: 10,
+    justifyContent: 'space-between',
+    minHeight: 82,
+  },
+  horizontalSlideTitle: {
+    fontWeight: '700',
+    letterSpacing: -0.2,
+    marginBottom: 8,
+  },
+  horizontalSlideMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 6,
+  },
+  horizSourceWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 10,
+    flex: 1,
+  },
+  horizontalSlidePublisherText: {
+    fontWeight: '600',
+    flex: 1,
+  },
+  horizontalSlideTime: {
+    fontWeight: '500',
+  },
+
+  // Numbered Top Briefs
+  highlightsContainer: {
+    marginTop: 2,
+    marginBottom: 6,
+  },
+  briefsCardBox: {
     borderRadius: 16,
     borderWidth: 1,
+    overflow: 'hidden',
+  },
+  briefRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 11,
+    paddingHorizontal: 12,
     gap: 10,
   },
-  highlightThumb: {
-    width: 68,
-    height: 68,
-    borderRadius: 14,
+  briefNumber: {
+    fontWeight: '900',
+    width: 24,
+    letterSpacing: -0.5,
   },
   highlightBody: {
     flex: 1,
-    justifyContent: 'center',
   },
   highlightTitle: {
     fontWeight: '700',
-    lineHeight: 18,
-    marginBottom: 6,
+    letterSpacing: -0.2,
+    marginBottom: 5,
   },
   highlightMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 3,
   },
-  highlightSubBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 5,
-  },
-  highlightSubBadgeText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    letterSpacing: 0.2,
+  briefCatDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginRight: 5,
   },
   highlightAuthor: {
     fontWeight: '600',
-    maxWidth: 90,
+    maxWidth: 120,
+  },
+  highlightDot: {
+    marginHorizontal: 4,
   },
   highlightTime: {
     fontWeight: '500',
   },
-  highlightDot: {
-    marginHorizontal: 2,
-    fontSize: 9,
+  highlightThumbWrap: {
+    width: 66,
+    height: 66,
+    borderRadius: 10,
+    overflow: 'hidden',
   },
-  highlightChevron: {
-    marginLeft: -2,
+  highlightThumb: {
+    width: '100%',
+    height: '100%',
   },
-  topSlideBadge: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    backgroundColor: 'rgba(15, 23, 42, 0.72)',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
-    paddingHorizontal: 8,
-    paddingVertical: 3.5,
+
+  // Modal Styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    padding: 20,
+    borderTopWidth: 1,
+  },
+  modalTitle: {
+    fontWeight: '700',
+    marginBottom: 16,
+    lineHeight: 20,
+  },
+  modalActions: {
+    gap: 6,
+  },
+  modalActionItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    zIndex: 10,
+    paddingVertical: 12,
   },
-  topSlideBadgeText: {
-    color: '#F8FAFC',
+  modalActionText: {
+    fontWeight: '600',
+  },
+  modalCloseBtn: {
+    alignItems: 'center',
+    paddingVertical: 12,
+    marginTop: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  modalCloseText: {
     fontWeight: '700',
-    letterSpacing: 0.2,
-  },
-  highlightsCountBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(14, 165, 233, 0.35)',
-  },
-  highlightsCountText: {
-    color: '#0EA5E9',
-    fontWeight: '800',
-  },
-  fallbackHeroWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  highlightFallbackWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

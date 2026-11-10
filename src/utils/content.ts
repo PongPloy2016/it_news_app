@@ -354,12 +354,44 @@ export function extractVideoUrl(...sources: Array<string | undefined>): string |
   for (const source of sources) {
     if (!source) continue;
 
-    // 1. Check iframe embed src (YouTube, Vimeo, Dailymotion, Video files)
+    // 1. Check JSON-LD metadata for VideoObject (contentUrl or embedUrl)
+    const jsonLdVideoMatch =
+      source.match(/"(?:contentUrl|embedUrl)"\s*:\s*["']([^"']+)["']/i) ||
+      source.match(/"video"\s*:\s*["'](https?:\/\/[^"']+)["']/i);
+    if (jsonLdVideoMatch?.[1]) {
+      const src = he.decode(jsonLdVideoMatch[1]).trim();
+      if (/^https?:\/\/\S+/i.test(src) || src.startsWith('//')) {
+        return normalizeVideoEmbedUrl(src);
+      }
+    }
+
+    // 2. Check meta tags: og:video and twitter:player
+    const metaVideoMatch =
+      source.match(
+        /<meta\b[^>]*property\s*=\s*["']og:video(?::url|:secure_url)?["'][^>]*content\s*=\s*["']([^"']+)["']/i,
+      ) ||
+      source.match(
+        /<meta\b[^>]*content\s*=\s*["']([^"']+)["'][^>]*property\s*=\s*["']og:video(?::url|:secure_url)?["']/i,
+      ) ||
+      source.match(
+        /<meta\b[^>]*(?:name|property)\s*=\s*["']twitter:player(?::stream)?["'][^>]*content\s*=\s*["']([^"']+)["']/i,
+      ) ||
+      source.match(
+        /<meta\b[^>]*content\s*=\s*["']([^"']+)["'][^>]*(?:name|property)\s*=\s*["']twitter:player(?::stream)?["']/i,
+      );
+    if (metaVideoMatch?.[1]) {
+      const src = he.decode(metaVideoMatch[1]).trim();
+      if (/^https?:\/\/\S+/i.test(src) || src.startsWith('//')) {
+        return normalizeVideoEmbedUrl(src);
+      }
+    }
+
+    // 3. Check iframe embed src (YouTube, Vimeo, Dailymotion, Video files, Vietnam.vn, etc.)
     const iframeMatch = source.match(/<iframe\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/i);
     if (iframeMatch?.[1]) {
       const src = he.decode(iframeMatch[1]).trim();
       if (
-        /youtube\.com|youtu\.be|vimeo\.com|dailymotion\.com|facebook\.com\/plugins\/video|\.mp4|\.webm/i.test(
+        /youtube\.com|youtu\.be|vimeo\.com|dailymotion\.com|facebook\.com\/plugins\/video|vietnam\.vn|\.mp4|\.webm|\.m3u8/i.test(
           src,
         )
       ) {
@@ -367,7 +399,7 @@ export function extractVideoUrl(...sources: Array<string | undefined>): string |
       }
     }
 
-    // 2. Check HTML5 video or source tags
+    // 4. Check HTML5 video or source tags
     const videoTagMatch = source.match(/<(?:video|source)\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/i);
     if (videoTagMatch?.[1]) {
       const src = he.decode(videoTagMatch[1]).trim();
@@ -376,22 +408,23 @@ export function extractVideoUrl(...sources: Array<string | undefined>): string |
       }
     }
 
-    // 3. Check og:video in meta tags
-    const ogVideoMatch =
-      source.match(
-        /<meta\b[^>]*property\s*=\s*["']og:video(?::url|:secure_url)?["'][^>]*content\s*=\s*["']([^"']+)["']/i,
-      ) ||
-      source.match(
-        /<meta\b[^>]*content\s*=\s*["']([^"']+)["'][^>]*property\s*=\s*["']og:video(?::url|:secure_url)?["']/i,
-      );
-    if (ogVideoMatch?.[1]) {
-      const src = he.decode(ogVideoMatch[1]).trim();
-      if (/^https?:\/\/\S+/i.test(src) || src.startsWith('//')) {
-        return normalizeVideoEmbedUrl(src);
-      }
+    // 5. Check data attributes for video players (data-video-src, data-video-url, data-mp4, data-src)
+    const dataVideoMatch = source.match(
+      /\b(?:data-video-src|data-video-url|data-video|data-mp4|data-stream|data-hls)\s*=\s*["'](https?:\/\/[^"']+)["']/i,
+    );
+    if (dataVideoMatch?.[1]) {
+      return normalizeVideoEmbedUrl(dataVideoMatch[1]);
     }
 
-    // 4. Check explicit YouTube link inside content
+    // 6. Check direct .mp4 or .m3u8 streams configured in script/player
+    const directStreamMatch = source.match(
+      /(?:file|source|src|videoUrl|streamUrl)\s*[:=]\s*["'](https?:\/\/[^"']+\.(?:mp4|webm|m3u8)(?:\?[^"']*)?)["']/i,
+    );
+    if (directStreamMatch?.[1]) {
+      return normalizeVideoEmbedUrl(directStreamMatch[1]);
+    }
+
+    // 7. Check explicit YouTube link inside content
     const ytLinkMatch = source.match(
       /(?:https?:)?\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|embed\/|v\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i,
     );

@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { BannerAd, BannerAdSize } from 'react-native-google-mobile-ads';
-import { getBannerAdUnitId, initializeMobileAds } from '../config/ads';
+import { getBannerAdUnitId, initializeMobileAds, isMobileAdsInitialized } from '../config/ads';
 import { useNews } from '../store/NewsContext';
 
 interface AdCardProps {
@@ -21,16 +21,29 @@ export function AdCard({
   const { colors, scale, remoteSettings } = useNews();
   const [isAdLoaded, setIsAdLoaded] = useState(false);
   const [hasAdError, setHasAdError] = useState(false);
+  const [isSdkReady, setIsSdkReady] = useState(isMobileAdsInitialized());
 
   const isBannerEnabled = remoteSettings.ads_enabled && remoteSettings.banner_ads_enabled;
 
   useEffect(() => {
+    let isMounted = true;
     if (isBannerEnabled) {
-      void initializeMobileAds();
+      if (!isMobileAdsInitialized()) {
+        void initializeMobileAds().then(() => {
+          if (isMounted) {
+            setIsSdkReady(true);
+          }
+        });
+      } else {
+        setIsSdkReady(true);
+      }
     }
+    return () => {
+      isMounted = false;
+    };
   }, [isBannerEnabled]);
 
-  if (!isBannerEnabled || hasAdError) {
+  if (!isBannerEnabled || hasAdError || !isSdkReady) {
     return null;
   }
 
@@ -71,6 +84,7 @@ export function AdCard({
           }}
           onAdFailedToLoad={(error) => {
             console.warn(`[AdMob AdCard] Failed to load unit "${effectiveUnitId}":`, error?.message || error);
+            // Collapse silently on error to prevent holding memory or empty whitespace
             setHasAdError(true);
           }}
         />

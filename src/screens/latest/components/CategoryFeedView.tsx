@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -21,6 +23,8 @@ import { withAlpha } from '../constants';
 import { LatestViewModel } from '../types';
 import { FlashDispatchTicker } from '../../../components/home/FlashDispatchTicker';
 import { HeroShowcase } from '../../../components/home/HeroShowcase';
+import { CategoryHeadingFollowBar } from '../../../components/home/CategoryHeadingFollowBar';
+import { getCategoryShortLabel } from '../../../config/categoryVisuals';
 import { CategoryTabBar } from './CategoryTabBar';
 import { SourceQuickNav } from './SourceQuickNav';
 import { SourceSectionBlock } from './SourceSectionBlock';
@@ -37,8 +41,12 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
     scale,
     settings,
     activeGroup,
+    activeGroupKey,
+    resolvedLanguage,
     selectedFeed,
     isAggregateFeed,
+    followedCategories,
+    toggleFollowCategory,
     articles,
     filteredArticles,
     visibleArticles,
@@ -67,15 +75,26 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
     clearFreshCount,
   } = vm;
 
+  const [showScrollTop, setShowScrollTop] = useState(false);
   const groupColor = activeGroup?.color ?? colors.primary;
+  const isEn = resolvedLanguage === 'en';
+
+  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const y = e.nativeEvent.contentOffset.y;
+    if (y > 520 && !showScrollTop) {
+      setShowScrollTop(true);
+    } else if (y <= 520 && showScrollTop) {
+      setShowScrollTop(false);
+    }
+  };
 
   // Waiting for loading state (Skeleton)
   if (isWaitingForLoading) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.background }}>
         <TopProgressBar progress={0.65} visible={true} color={groupColor} />
+        <CategoryTabBar vm={vm} sticky />
         <View style={styles.topTabsWrap}>
-          <CategoryTabBar vm={vm} />
           <SourceTabBar vm={vm} />
         </View>
         <View style={styles.progressCardWrap}>
@@ -93,13 +112,16 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
   // Network Error State
   if (hasFetchError && !articles.length) {
     return (
-      <ScreenState
-        icon="cloud-alert-outline"
-        title="โหลดข่าวไม่สำเร็จ"
-        subtitle="ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง"
-        actionLabel="ลองใหม่"
-        onAction={() => void handleRefreshAll()}
-      />
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <CategoryTabBar vm={vm} sticky />
+        <ScreenState
+          icon="cloud-alert-outline"
+          title="โหลดข่าวไม่สำเร็จ"
+          subtitle="ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง"
+          actionLabel="ลองใหม่"
+          onAction={() => void handleRefreshAll()}
+        />
+      </View>
     );
   }
 
@@ -107,14 +129,19 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
     <View style={[styles.screenContainer, { backgroundColor: colors.background }]}>
       <TopProgressBar progress={0.8} visible={isRefreshing} color={groupColor} />
 
+      {/* Sticky Top Category Tab Bar */}
+      <CategoryTabBar vm={vm} sticky />
+
       <FlatList
         ref={vm.flatListRef}
+        onScroll={handleScroll}
+        scrollEventThrottle={32}
         key={settings.cardLayout === 'grid' ? 'grid-latest-2cols' : 'list-latest-1col'}
         numColumns={settings.cardLayout === 'grid' ? 2 : 1}
         columnWrapperStyle={settings.cardLayout === 'grid' ? styles.gridColumnWrap : undefined}
         data={visibleArticles}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={[styles.list, { paddingBottom: 24 }]}
+        contentContainerStyle={[styles.list, { paddingBottom: 32 }]}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
@@ -127,7 +154,19 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
         onEndReachedThreshold={0.5}
         ListHeaderComponent={
           <View style={styles.headerSection}>
-            <CategoryTabBar vm={vm} />
+            <CategoryHeadingFollowBar
+              title={
+                activeGroup?.label
+                  ? getCategoryShortLabel(activeGroup.key, resolvedLanguage, activeGroup.label)
+                  : isEn
+                  ? 'News'
+                  : 'ข่าว'
+              }
+              categoryKey={activeGroupKey}
+              accentColor={groupColor}
+              isFollowed={followedCategories.includes(activeGroupKey)}
+              onToggleFollow={() => toggleFollowCategory(activeGroupKey)}
+            />
             <SourceTabBar vm={vm} />
 
             {/* Custom Refresh Indicator Header during pull-to-refresh */}
@@ -137,39 +176,40 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
               color={groupColor}
             />
 
-            {/* When viewing "ทั้งหมด (All)" of this category, render the Editorial layout! */}
+            {/* When viewing "ทั้งหมด (All)" of this category, render the Editorial layout */}
             {isAggregateFeed && (
               <>
-                {/* 1. Flash Dispatch Ticker (ข่าวด่วนหมุนเวียนของหมวดนี้) */}
                 <FlashDispatchTicker
                   articles={categoryTickerArticles}
                   onPressArticle={handlePressArticle}
                 />
 
-                {/* 2. Hero Showcase Slider + Trending Highlights ของหมวดนี้ */}
                 <HeroShowcase
                   heroArticles={categoryHeroArticles}
                   highlightArticles={categoryHighlightArticles}
                   onPressArticle={handlePressArticle}
                 />
 
-                {/* 3. Source Quick Nav (แถบทางลัดเลือกสำนักข่าว) */}
                 <SourceQuickNav
                   sources={sourceSections}
                   accentColor={groupColor}
                   onSelectSource={handleSourceSelect}
                 />
 
-                {/* 4. Source Section Blocks (บล็อกแยกตามแต่ละสำนักข่าวในหมวดนี้) */}
-                {sourceSections.map(({ source, articles: srcArticles }) => (
-                  <SourceSectionBlock
-                    key={`source-sec-${source.key}`}
-                    source={source}
-                    articles={srcArticles}
-                    accentColor={groupColor}
-                    onPressArticle={handlePressArticle}
-                    onViewAll={handleSourceSelect}
-                  />
+                {sourceSections.map(({ source, articles: srcArticles }, sIdx) => (
+                  <React.Fragment key={`source-sec-wrap-${source.key}`}>
+                    <SourceSectionBlock
+                      key={`source-sec-${source.key}`}
+                      source={source}
+                      articles={srcArticles}
+                      accentColor={groupColor}
+                      onPressArticle={handlePressArticle}
+                      onViewAll={handleSourceSelect}
+                    />
+                    {sIdx === 1 && (
+                      <AdCard style={styles.inFeedAdCard} />
+                    )}
+                  </React.Fragment>
                 ))}
               </>
             )}
@@ -222,7 +262,7 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
             <View style={styles.headingRow}>
               <View style={{ flex: 1, marginRight: 8 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Text style={[styles.heading, { color: colors.text, fontSize: 19 * scale }]}>
+                  <Text style={[styles.heading, { color: colors.text, fontSize: 18 * scale }]}>
                     {isAggregateFeed ? `รวมข่าวทั้งหมด (${articles.length})` : selectedFeed.label}
                   </Text>
                   {newArticlesCount > 0 && (
@@ -300,6 +340,11 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
 
             {/* Status Filter Bar (ทั้งหมด / ข่าวใหม่ / อ่านแล้ว) */}
             <StatusFilterBar vm={vm} />
+
+            {/* In Grid mode, place full-width in-feed AdCard right below filter bar */}
+            {!isAggregateFeed && settings.cardLayout === 'grid' && filteredArticles.length > 0 && (
+              <AdCard style={styles.inFeedAdCard} />
+            )}
           </View>
         }
         ListEmptyComponent={
@@ -352,12 +397,33 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
                 )
               }
             />
-            {settings.cardLayout !== 'grid' && (index + 1) % 5 === 0 && (
+            {settings.cardLayout !== 'grid' && (index + 1) % 8 === 0 && (
               <AdCard style={styles.inFeedAdCard} />
             )}
           </View>
         )}
       />
+
+      {/* Floating Scroll-To-Top Pill */}
+      {showScrollTop && (
+        <Pressable
+          onPress={() => vm.flatListRef.current?.scrollToOffset({ offset: 0, animated: true })}
+          style={({ pressed }) => [
+            styles.scrollTopFab,
+            {
+              backgroundColor: groupColor,
+              opacity: pressed ? 0.85 : 0.96,
+              transform: [{ scale: pressed ? 0.95 : 1 }],
+            },
+          ]}
+          accessibilityLabel="เลื่อนกลับด้านบนสุด"
+        >
+          <MaterialCommunityIcons name="arrow-up" size={16 * scale} color="#FFFFFF" />
+          <Text style={[styles.scrollTopText, { fontSize: 11.5 * scale }]}>
+            {isEn ? 'Top' : 'บนสุด'}
+          </Text>
+        </Pressable>
+      )}
 
       <AdBanner
         style={[
@@ -387,7 +453,7 @@ const styles = StyleSheet.create({
   inFeedAdCard: {
     marginVertical: 10,
   },
-  list: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 96 },
+  list: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 96 },
   headerSection: { marginBottom: 6 },
   banner: { borderRadius: 12, marginBottom: 10, padding: 10 },
   bannerText: { textAlign: 'center' },
@@ -487,6 +553,26 @@ const styles = StyleSheet.create({
   newHeaderBadgeText: {
     color: '#FFFFFF',
     fontSize: 10,
+    fontWeight: '800',
+  },
+  scrollTopFab: {
+    position: 'absolute',
+    right: 16,
+    bottom: 66,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 999,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.22,
+    shadowRadius: 6,
+    elevation: 5,
+  },
+  scrollTopText: {
+    color: '#FFFFFF',
     fontWeight: '800',
   },
 });

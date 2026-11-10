@@ -65,6 +65,10 @@ export interface RemoteAppSettings {
   rss_source_name?: string;
   rss_source_url?: string;
   contact_custom_url?: string | null;
+  home_customizer_enabled?: boolean;
+  home_ticker_enabled?: boolean;
+  home_hero_enabled?: boolean;
+  home_quick_nav_enabled?: boolean;
   updated_at?: string;
 }
 

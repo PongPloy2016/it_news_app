@@ -9,6 +9,11 @@ interface Props {
 export function ArticleVideoPlayer({ videoUrl }: Props) {
   const embedUrl = normalizeVideoEmbedUrl(videoUrl);
   const isYouTube = /youtube(?:-nocookie)?\.com|youtu\.be/i.test(embedUrl);
+  const isDirectVideo =
+    /\.(?:mp4|webm|m3u8)(?:\?.*)?$/i.test(embedUrl) ||
+    embedUrl.includes('.mp4') ||
+    embedUrl.includes('.webm') ||
+    embedUrl.includes('.m3u8');
 
   const finalSrc = isYouTube
     ? `${embedUrl}${embedUrl.includes('?') ? '&' : '?'}playsinline=1&rel=0&modestbranding=1&enablejsapi=1`
@@ -32,6 +37,9 @@ export function ArticleVideoPlayer({ videoUrl }: Props) {
         position: relative;
         width: 100%;
         height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
       }
       iframe, video {
         position: absolute;
@@ -40,14 +48,15 @@ export function ArticleVideoPlayer({ videoUrl }: Props) {
         width: 100%;
         height: 100%;
         border: 0;
+        object-fit: contain;
       }
     </style>
   </head>
   <body>
     <div class="wrapper">
       ${
-        embedUrl.endsWith('.mp4') || embedUrl.endsWith('.webm')
-          ? `<video src="${embedUrl}" controls playsinline></video>`
+        isDirectVideo
+          ? `<video src="${embedUrl}" controls playsinline autoplay style="width:100%;height:100%;object-fit:contain;background:#000;"></video>`
           : `<iframe
               src="${finalSrc}"
               referrerpolicy="strict-origin-when-cross-origin"
@@ -83,9 +92,12 @@ export function ArticleVideoPlayer({ videoUrl }: Props) {
             request.url === 'about:blank' ||
             request.url.startsWith('data:') ||
             request.url.includes('youtube-nocookie.com') ||
-            request.url.includes('youtube.com/embed') ||
+            request.url.includes('youtube.com') ||
             request.url.includes('googlevideo.com') ||
-            request.url.includes('player.vimeo.com')
+            request.url.includes('player.vimeo.com') ||
+            request.url.includes('.mp4') ||
+            request.url.includes('.webm') ||
+            request.url.includes('.m3u8')
           ) {
             return true;
           }

@@ -1,26 +1,52 @@
 import { FlatList, ScrollView } from 'react-native';
 import { UnderlineTabItem } from '../../components/UnderlineTabBar';
 import { FeedGroup, FeedSource } from '../../config';
-import { AppSettings, NewsArticle } from '../../types';
+import { AppColors } from '../../theme';
+import { AppSettings, NewsArticle, RemoteAppSettings } from '../../types';
 
 export type StatusFilter = 'all' | 'new' | 'read';
 
+export type HomeSectionLayout = 'hybrid' | 'grid' | 'compact';
+
+export interface HomePreferences {
+  sectionLayout: HomeSectionLayout;
+  showTicker: boolean;
+  showHero: boolean;
+  showQuickNav: boolean;
+  hiddenCategories: string[];
+}
+
 export interface LatestViewModel {
   // Navigation & Screen context
-  colors: any;
+  colors: AppColors;
   scale: number;
   isDark: boolean;
+  resolvedLanguage: 'th' | 'en';
   settings: AppSettings;
+  remoteSettings: RemoteAppSettings;
 
   // Tab & Category State
   activeGroupKey: string;
   activeGroup?: FeedGroup;
   feedGroups: FeedGroup[];
+  orderedHomeGroups: FeedGroup[];
   categoryTabs: UnderlineTabItem[];
   selectedFeed: FeedSource;
   selectedFeedKey: string;
   activeSources: FeedSource[];
   isHtmlFeed: boolean;
+
+  // Home Customization & Follow State
+  homePrefs: HomePreferences;
+  followedCategories: string[];
+  isHomeCustomizerOpen: boolean;
+  setIsHomeCustomizerOpen: (open: boolean) => void;
+  setHomeSectionLayout: (layout: HomeSectionLayout) => void;
+  cycleHomeSectionLayout: () => void;
+  toggleHomeWidget: (key: 'showTicker' | 'showHero' | 'showQuickNav') => void;
+  toggleFollowCategory: (categoryKey: string) => void;
+  toggleHideCategory: (categoryKey: string) => void;
+  resetHomePreferences: () => void;
 
   // Articles & Data
   articles: NewsArticle[];

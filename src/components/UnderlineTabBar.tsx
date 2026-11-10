@@ -2,6 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
 import {
   Animated,
+  Image,
   LayoutChangeEvent,
   Pressable,
   ScrollView,
@@ -13,13 +14,32 @@ import {
 } from 'react-native';
 import { useNews } from '../store/NewsContext';
 
+const withAlpha = (hex: string, alpha: number): string => {
+  const clean = hex.replace('#', '');
+  const safe =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean;
+  const value = Number.parseInt(safe, 16);
+  if (Number.isNaN(value)) return `rgba(59, 130, 246, ${alpha})`;
+  const r = (value >> 16) & 255;
+  const g = (value >> 8) & 255;
+  const b = value & 255;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+};
+
 export interface UnderlineTabItem<T extends string = string> {
   key: T;
   label: string;
   iconName?: keyof typeof MaterialCommunityIcons.glyphMap;
+  imageUrl?: string;
   color?: string;
   badge?: number | string;
   badgeColor?: string;
+  isPinned?: boolean;
 }
 
 interface UnderlineTabBarProps<T extends string = string> {
@@ -31,6 +51,90 @@ interface UnderlineTabBarProps<T extends string = string> {
   scrollable?: boolean;
   showUnderline?: boolean;
   onPressMenu?: () => void;
+  onPressCustomize?: () => void;
+  hasCustomizations?: boolean;
+}
+
+function getOptimizedThumbnail(url?: string): string | undefined {
+  if (!url) return undefined;
+  if (url.includes('images.unsplash.com')) {
+    return url.replace(/w=\d+/, 'w=120');
+  }
+  return url;
+}
+
+function TabThumbnail({
+  imageUrl,
+  iconName,
+  fallbackColor,
+  isActive,
+  isDark,
+  scale,
+}: {
+  imageUrl?: string;
+  iconName?: keyof typeof MaterialCommunityIcons.glyphMap;
+  fallbackColor?: string;
+  isActive: boolean;
+  isDark: boolean;
+  scale: number;
+}) {
+  const [hasError, setHasError] = useState(false);
+  const size = 22 * scale;
+  const radius = size / 2;
+  const optimizedUri = getOptimizedThumbnail(imageUrl);
+
+  if (optimizedUri && !hasError) {
+    return (
+      <View
+        style={[
+          styles.thumbnailContainer,
+          {
+            width: size,
+            height: size,
+            borderRadius: radius,
+            borderWidth: isActive ? 1.5 : 0,
+            borderColor: 'rgba(255, 255, 255, 0.7)',
+            backgroundColor: isActive
+              ? 'rgba(255,255,255,0.22)'
+              : isDark
+              ? 'rgba(255,255,255,0.08)'
+              : 'rgba(0,0,0,0.06)',
+          },
+        ]}
+      >
+        <Image
+          source={{ uri: optimizedUri }}
+          style={{ width: size, height: size, borderRadius: radius }}
+          resizeMode="cover"
+          onError={() => setHasError(true)}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <View
+      style={[
+        styles.thumbnailContainer,
+        {
+          width: size,
+          height: size,
+          borderRadius: radius,
+          backgroundColor: isActive
+            ? 'rgba(255, 255, 255, 0.22)'
+            : fallbackColor || '#3B82F6',
+          alignItems: 'center',
+          justifyContent: 'center',
+        },
+      ]}
+    >
+      <MaterialCommunityIcons
+        name={iconName || 'newspaper'}
+        size={12 * scale}
+        color="#FFFFFF"
+      />
+    </View>
+  );
 }
 
 export function UnderlineTabBar<T extends string = string>({
@@ -42,6 +146,8 @@ export function UnderlineTabBar<T extends string = string>({
   scrollable = false,
   showUnderline = false,
   onPressMenu,
+  onPressCustomize,
+  hasCustomizations = false,
 }: UnderlineTabBarProps<T>) {
   const { colors, scale, isDark } = useNews();
   const [layouts, setLayouts] = useState<Record<string, { x: number; width: number }>>({});
@@ -50,8 +156,6 @@ export function UnderlineTabBar<T extends string = string>({
 
   const indicatorLeft = useRef(new Animated.Value(0)).current;
   const indicatorWidth = useRef(new Animated.Value(0)).current;
-
-  const activeTab = tabs.find((t) => t.key === activeKey);
 
   const handleTabLayout = (key: string, event: LayoutChangeEvent) => {
     const { x, width } = event.nativeEvent.layout;
@@ -86,48 +190,34 @@ export function UnderlineTabBar<T extends string = string>({
 
         if (scrollable) {
           scrollViewRef.current?.scrollTo({
-            x: Math.max(0, activeLayout.x - 36),
+            x: Math.max(0, activeLayout.x - 48),
             animated: true,
           });
         }
       }
     }
-  }, [activeKey, layouts, isInitialized, scrollable]);
+  }, [activeKey, layouts, isInitialized, scrollable, indicatorLeft, indicatorWidth]);
 
-  const activeIndicatorColor =
-    indicatorColor || activeTab?.color || (isDark ? '#FFFFFF' : '#111827');
+  const activeIndicatorColor = indicatorColor || colors.primary;
 
-  const content = (
+  const tabsContent = (
     <View style={styles.tabsRow}>
-      {onPressMenu && (
-        <Pressable
-          onPress={onPressMenu}
-          style={({ pressed }) => [
-            styles.tabMenuBtn,
-            {
-              backgroundColor: isDark ? '#162032' : '#F1F5F9',
-              borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.08)',
-              opacity: pressed ? 0.75 : 1,
-            },
-          ]}
-          hitSlop={6}
-          accessibilityLabel="เปิดเมนูหมวดหมู่ข่าวทั้งหมด"
-        >
-          <MaterialCommunityIcons
-            name="menu"
-            size={18 * scale}
-            color={isDark ? '#38BDF8' : '#0284C7'}
-          />
-        </Pressable>
-      )}
       {tabs.map((tab) => {
         const isActive = tab.key === activeKey;
+        const isAllTab = tab.key === 'all';
+        const accent = isAllTab ? colors.primary : tab.color || colors.primary;
         const hasBadge =
           tab.badge !== undefined &&
           (typeof tab.badge === 'number' ? tab.badge > 0 : Boolean(tab.badge));
 
-        const tabActiveBg = tab.color || (isDark ? '#FFFFFF' : '#111827');
-        const tabActiveText = tab.color ? '#FFFFFF' : isDark ? '#111827' : '#FFFFFF';
+        const tabActiveBg = accent;
+        const tabActiveText = isAllTab ? colors.onPrimary : '#FFFFFF';
+        const tabInactiveBg = tab.isPinned
+          ? withAlpha(accent, isDark ? 0.16 : 0.08)
+          : colors.surfaceVariant;
+        const tabInactiveBorder = tab.isPinned
+          ? withAlpha(accent, isDark ? 0.42 : 0.28)
+          : withAlpha(colors.border, isDark ? 0.65 : 0.85);
 
         return (
           <View
@@ -143,45 +233,45 @@ export function UnderlineTabBar<T extends string = string>({
                   backgroundColor: isActive
                     ? tabActiveBg
                     : pressed
-                    ? colors.surfaceVariant
-                    : isDark
-                    ? '#162032'
-                    : '#F1F5F9',
-                  borderColor: isActive
-                    ? tabActiveBg
-                    : isDark
-                    ? 'rgba(255, 255, 255, 0.12)'
-                    : 'rgba(0, 0, 0, 0.06)',
+                    ? withAlpha(accent, 0.18)
+                    : tabInactiveBg,
+                  borderColor: isActive ? tabActiveBg : tabInactiveBorder,
+                  opacity: pressed ? 0.88 : 1,
                 },
                 isActive && styles.tabPillActiveShadow,
               ]}
-              hitSlop={6}
+              hitSlop={4}
             >
-              {tab.iconName && (
-                <MaterialCommunityIcons
-                  name={tab.iconName}
-                  size={15 * scale}
-                  color={
-                    isActive
-                      ? tabActiveText
-                      : tab.color || colors.muted
-                  }
-                  style={styles.tabIconLeft}
-                />
-              )}
+              <TabThumbnail
+                imageUrl={tab.imageUrl}
+                iconName={tab.iconName}
+                fallbackColor={accent}
+                isActive={isActive}
+                isDark={isDark}
+                scale={scale}
+              />
 
               <Text
                 style={[
                   styles.tabLabel,
                   {
                     color: isActive ? tabActiveText : colors.text,
-                    fontSize: 12.5 * scale,
-                    fontWeight: isActive ? '800' : '600',
+                    fontSize: 13 * scale,
+                    fontWeight: isActive ? '800' : tab.isPinned ? '700' : '600',
                   },
                 ]}
               >
                 {tab.label}
               </Text>
+
+              {tab.isPinned && (
+                <MaterialCommunityIcons
+                  name="star"
+                  size={11.5 * scale}
+                  color={isActive ? '#FDE047' : '#F59E0B'}
+                  style={styles.pinStar}
+                />
+              )}
 
               {hasBadge && (
                 <View
@@ -190,11 +280,7 @@ export function UnderlineTabBar<T extends string = string>({
                     {
                       backgroundColor:
                         tab.badgeColor ||
-                        (isActive
-                          ? isDark
-                            ? 'rgba(0,0,0,0.3)'
-                            : 'rgba(255,255,255,0.3)'
-                          : '#EF4444'),
+                        (isActive ? 'rgba(0,0,0,0.24)' : '#EF4444'),
                     },
                   ]}
                 >
@@ -203,7 +289,7 @@ export function UnderlineTabBar<T extends string = string>({
                       styles.badgeText,
                       {
                         color: '#FFFFFF',
-                        fontSize: 10 * scale,
+                        fontSize: 9.5 * scale,
                       },
                     ]}
                   >
@@ -216,7 +302,6 @@ export function UnderlineTabBar<T extends string = string>({
         );
       })}
 
-      {/* Animated Underline Indicator Bar (Only if showUnderline is true) */}
       {showUnderline && isInitialized && (
         <Animated.View
           style={[
@@ -233,49 +318,131 @@ export function UnderlineTabBar<T extends string = string>({
   );
 
   return (
-    <View style={[styles.container, { borderBottomColor: colors.border }, style]}>
-      {scrollable ? (
-        <ScrollView
-          ref={scrollViewRef}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
-        >
-          {content}
-        </ScrollView>
-      ) : (
-        content
-      )}
+    <View style={[styles.container, style]}>
+      <View style={styles.barFlexRow}>
+        {onPressMenu && (
+          <View style={[styles.leftEdgeAction, { borderRightColor: withAlpha(colors.border, 0.5) }]}>
+            <Pressable
+              onPress={onPressMenu}
+              style={({ pressed }) => [
+                styles.iconActionBtn,
+                {
+                  backgroundColor: colors.surfaceVariant,
+                  borderColor: withAlpha(colors.border, 0.8),
+                  opacity: pressed ? 0.72 : 1,
+                },
+              ]}
+              hitSlop={6}
+              accessibilityLabel="เปิดเมนูหมวดหมู่ข่าวทั้งหมด"
+            >
+              <MaterialCommunityIcons
+                name="menu"
+                size={18 * scale}
+                color={colors.text}
+              />
+            </Pressable>
+          </View>
+        )}
+
+        {scrollable ? (
+          <ScrollView
+            ref={scrollViewRef}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.scrollContent}
+            style={styles.scrollFlex}
+          >
+            {tabsContent}
+          </ScrollView>
+        ) : (
+          <View style={styles.scrollFlex}>{tabsContent}</View>
+        )}
+
+        {onPressCustomize && (
+          <View style={[styles.rightEdgeAction, { borderLeftColor: withAlpha(colors.border, 0.5) }]}>
+            <Pressable
+              onPress={onPressCustomize}
+              style={({ pressed }) => [
+                styles.iconActionBtn,
+                {
+                  backgroundColor: hasCustomizations
+                    ? withAlpha(colors.primary, 0.15)
+                    : colors.surfaceVariant,
+                  borderColor: hasCustomizations
+                    ? withAlpha(colors.primary, 0.45)
+                    : withAlpha(colors.border, 0.8),
+                  opacity: pressed ? 0.72 : 1,
+                },
+              ]}
+              hitSlop={6}
+              accessibilityLabel="ปรับแต่งหน้าแรก"
+            >
+              <MaterialCommunityIcons
+                name="tune-variant"
+                size={17 * scale}
+                color={hasCustomizations ? colors.primary : colors.text}
+              />
+              {hasCustomizations && (
+                <View style={[styles.customActiveDot, { backgroundColor: colors.primary }]} />
+              )}
+            </Pressable>
+          </View>
+        )}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingBottom: 6,
-    marginBottom: 8,
     position: 'relative',
   },
+  barFlexRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  leftEdgeAction: {
+    paddingLeft: 12,
+    paddingRight: 8,
+    paddingVertical: 6,
+    borderRightWidth: StyleSheet.hairlineWidth,
+  },
+  rightEdgeAction: {
+    paddingLeft: 8,
+    paddingRight: 12,
+    paddingVertical: 6,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+  },
+  iconActionBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    borderWidth: 1,
+    position: 'relative',
+  },
+  customActiveDot: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  scrollFlex: {
+    flex: 1,
+  },
   scrollContent: {
-    paddingHorizontal: 2,
-    paddingVertical: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    alignItems: 'center',
   },
   tabsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     position: 'relative',
-    paddingBottom: 2,
-    gap: 8,
-  },
-  tabMenuBtn: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
-    borderWidth: 1,
-    marginRight: 2,
+    gap: 7,
   },
   tabItemWrap: {
     alignItems: 'center',
@@ -283,41 +450,47 @@ const styles = StyleSheet.create({
   tabPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingLeft: 6,
+    paddingRight: 12,
+    paddingVertical: 5.5,
     borderRadius: 999,
     borderWidth: 1,
   },
   tabPillActiveShadow: {
-    shadowColor: '#0EA5E9',
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.35,
-    shadowRadius: 6,
-    elevation: 4,
+    shadowOpacity: 0.14,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  thumbnailContainer: {
+    marginRight: 6,
+    overflow: 'hidden',
   },
   tabLabel: {
-    letterSpacing: -0.1,
+    letterSpacing: -0.2,
+    includeFontPadding: false,
   },
-  tabIconLeft: {
-    marginRight: 6,
+  pinStar: {
+    marginLeft: 4,
   },
   badge: {
     borderRadius: 999,
-    paddingHorizontal: 6,
+    paddingHorizontal: 5.5,
     paddingVertical: 1.5,
-    marginLeft: 6,
-    minWidth: 18,
+    marginLeft: 5,
+    minWidth: 17,
     alignItems: 'center',
     justifyContent: 'center',
   },
   badgeText: {
-    fontWeight: '900',
+    fontWeight: '800',
     letterSpacing: 0.2,
   },
   underlineBar: {
     position: 'absolute',
     bottom: 0,
-    height: 3,
+    height: 2.5,
     borderRadius: 2,
   },
 });

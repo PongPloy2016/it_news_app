@@ -287,7 +287,7 @@ export function ArticleDetailItem({
       setIsLoadingFullContent(true);
       try {
         const result = await articleContentService.getFullArticle(article.link, article.id, force);
-        if (result && result.blocks.length > 0) {
+        if (result && (result.blocks.length > 0 || result.videoUrl)) {
           setFullArticleData(result);
         }
       } finally {
@@ -335,7 +335,7 @@ export function ArticleDetailItem({
     void articleContentService.getFullArticle(article.link, article.id).then((result) => {
       if (!isMounted) return;
       setIsLoadingFullContent(false);
-      if (result && result.blocks.length > 0) {
+      if (result && (result.blocks.length > 0 || result.videoUrl)) {
         setFullArticleData(result);
       }
     });
@@ -347,6 +347,8 @@ export function ArticleDetailItem({
 
   const activeContent =
     fullArticleData?.fullText || initialBlocksResult?.fullText || article?.content || article?.description || '';
+
+  const effectiveVideoUrl = article?.videoUrl || fullArticleData?.videoUrl;
 
   const activeBlocks = useMemo(() => {
     let blocks: ArticleContentBlock[] = [];
@@ -1092,9 +1094,9 @@ export function ArticleDetailItem({
           </View>
 
           {/* Embedded Video Player */}
-          {article.videoUrl ? (
+          {effectiveVideoUrl ? (
             <View style={styles.videoWrap}>
-              <ArticleVideoPlayer videoUrl={article.videoUrl} />
+              <ArticleVideoPlayer videoUrl={effectiveVideoUrl} />
             </View>
           ) : null}
 
@@ -1450,30 +1452,88 @@ export function ArticleDetailItem({
                   })}
                 </>
               ) : (
-                <View style={styles.paragraphSpacing}>
-                  {renderLinkedText(
-                    cleanNewsContent(activeContent) || activeContent,
-                    [
-                      styles.bodyParagraph,
-                      {
-                        color: colors.text,
-                        fontSize: 15.5 * scale * fontScaleMultiplier,
-                        lineHeight: Math.round(15.5 * scale * fontScaleMultiplier * 1.6),
-                      },
-                    ],
-                    colors.primary,
-                    handleOpenUrl,
-                    'fallback-content',
+                <View style={styles.emptyStateContentWrapper}>
+                  {isLoadingFullContent ? (
+                    <View style={styles.loadingFullWrap}>
+                      <ActivityIndicator size="small" color={colors.primary} />
+                      <Text style={[styles.loadingFullText, { color: colors.muted, fontSize: 12.5 * scale }]}>
+                        กำลังดึงเนื้อหาข่าวและวิดีโอจากต้นฉบับ...
+                      </Text>
+                    </View>
+                  ) : (
+                    <>
+                      {/* If there's fallback text that isn't just duplicate title, show it */}
+                      {cleanNewsContent(activeContent) && !isDescDuplicate ? (
+                        <View style={styles.paragraphSpacing}>
+                          {renderLinkedText(
+                            cleanNewsContent(activeContent),
+                            [
+                              styles.bodyParagraph,
+                              {
+                                color: colors.text,
+                                fontSize: 15.5 * scale * fontScaleMultiplier,
+                                lineHeight: Math.round(15.5 * scale * fontScaleMultiplier * 1.6),
+                              },
+                            ],
+                            colors.primary,
+                            handleOpenUrl,
+                            'fallback-content',
+                          )}
+                        </View>
+                      ) : null}
+
+                      <View
+                        style={[
+                          styles.emptyContentCard,
+                          {
+                            backgroundColor: isDark ? 'rgba(255, 255, 255, 0.04)' : colors.surfaceVariant,
+                            borderColor: colors.border,
+                          },
+                        ]}
+                      >
+                        <MaterialCommunityIcons
+                          name={effectiveVideoUrl ? 'play-circle-outline' : 'newspaper-variant-outline'}
+                          size={26 * scale}
+                          color={colors.primary}
+                        />
+                        <Text
+                          style={[
+                            styles.emptyContentTitle,
+                            { color: colors.text, fontSize: 13.5 * scale },
+                          ]}
+                        >
+                          {effectiveVideoUrl
+                            ? 'รับชมรายงานข่าววิดีโอได้จากเครื่องเล่นด้านบน'
+                            : 'สามารถเปิดอ่านเนื้อหาข่าวฉบับเต็มจากเว็บต้นฉบับได้ที่ปุ่มด้านล่าง'}
+                        </Text>
+                        <Pressable
+                          hitSlop={8}
+                          onPress={() => void handleFetchFullContent(true)}
+                          style={[
+                            styles.retryFetchBtn,
+                            {
+                              backgroundColor: colors.surface,
+                              borderColor: colors.border,
+                            },
+                          ]}
+                        >
+                          <MaterialCommunityIcons name="refresh" size={13 * scale} color={colors.primary} />
+                          <Text style={[styles.retryFetchBtnText, { color: colors.primary, fontSize: 12 * scale }]}>
+                            ลองดึงเนื้อหาอีกครั้ง
+                          </Text>
+                        </Pressable>
+                      </View>
+                    </>
                   )}
                 </View>
               )}
 
               {/* Loading Full Content Indicator */}
-              {isLoadingFullContent && (
+              {isLoadingFullContent && activeBlocks.length > 0 && (
                 <View style={styles.loadingFullWrap}>
                   <ActivityIndicator size="small" color={colors.primary} />
                   <Text style={[styles.loadingFullText, { color: colors.muted, fontSize: 12 * scale }]}>
-                    กำลังดึงเนื้อหาข่าวฉบับเต็มจากต้นฉบับ...
+                    กำลังอัปเดตเนื้อหาเพิ่มเติมจากต้นฉบับ...
                   </Text>
                 </View>
               )}
@@ -1526,10 +1586,11 @@ export function ArticleDetailItem({
           {/* Open Original Source Link Button */}
           <Pressable
             onPress={() => {
+              const targetUrl = fullArticleData?.resolvedUrl || article.link;
               if (settings.linkOpenMode === 'external') {
-                void Linking.openURL(article.link);
+                void Linking.openURL(targetUrl);
               } else {
-                navigation.navigate('WebView', { url: article.link, title: article.title });
+                navigation.navigate('WebView', { url: targetUrl, title: article.title });
               }
             }}
             style={[styles.openButton, { backgroundColor: colors.primary }]}
@@ -2316,6 +2377,37 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
   },
   sourceCitationActionText: {
+    fontWeight: '700',
+  },
+  emptyStateContentWrapper: {
+    marginVertical: 12,
+  },
+  emptyContentCard: {
+    alignItems: 'center',
+    borderRadius: 16,
+    borderWidth: 1,
+    gap: 10,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 18,
+    textAlign: 'center',
+  },
+  emptyContentTitle: {
+    fontWeight: '600',
+    lineHeight: 22,
+    textAlign: 'center',
+  },
+  retryFetchBtn: {
+    alignItems: 'center',
+    borderRadius: 10,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 4,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  retryFetchBtnText: {
     fontWeight: '700',
   },
 });

@@ -488,7 +488,7 @@ export function HomeEditorialSkeleton() {
 
         {/* Dash Indicators Row (5 dashes: 1 active, 4 inactive) */}
         <View style={styles.heroDashesRow}>
-          <View style={[styles.heroDash, styles.heroDashActive]} />
+          <View style={[styles.heroDash, styles.heroDashActive, { backgroundColor: colors.primary }]} />
           <View style={[styles.heroDash, styles.heroDashInactive, { backgroundColor: isDark ? 'rgba(255,255,255,0.2)' : '#CBD5E1' }]} />
           <View style={[styles.heroDash, styles.heroDashInactive, { backgroundColor: isDark ? 'rgba(255,255,255,0.2)' : '#CBD5E1' }]} />
           <View style={[styles.heroDash, styles.heroDashInactive, { backgroundColor: isDark ? 'rgba(255,255,255,0.2)' : '#CBD5E1' }]} />
@@ -499,7 +499,7 @@ export function HomeEditorialSkeleton() {
       {/* 3. Trending Highlights Section ("ประเด็นร้อนน่าสนใจ") Skeleton */}
       <View style={styles.highlightsWrap}>
         <View style={styles.highlightsHeader}>
-          <MaterialCommunityIcons name="trending-up" size={16 * scale} color="#0EA5E9" style={{ marginRight: 6 }} />
+          <MaterialCommunityIcons name="trending-up" size={16 * scale} color={colors.primary} style={{ marginRight: 6 }} />
           <Text style={[styles.highlightsHeading, { color: colors.text, fontSize: 13.5 * scale }]}>
             ประเด็นร้อนน่าสนใจ
           </Text>
@@ -530,7 +530,7 @@ export function HomeEditorialSkeleton() {
               <Animated.View
                 style={[
                   styles.highlightTagSkeleton,
-                  { backgroundColor: '#0EA5E9', opacity: 0.4 },
+                  { backgroundColor: colors.primary, opacity: 0.4 },
                 ]}
               />
               <Animated.View

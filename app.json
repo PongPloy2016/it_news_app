@@ -2,7 +2,7 @@
   "expo": {
     "name": "Thailand News - ข่าวไทย",
     "slug": "techthainews",
-    "version": "1.0.6",
+    "version": "1.0.7",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -19,6 +19,7 @@
     },
     "android": {
       "package": "com.pongploydev.technewsth.app",
+      "largeHeap": true,
       "adaptiveIcon": {
         "backgroundColor": "#0B132B",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -30,10 +31,13 @@
         "resizeMode": "contain",
         "backgroundColor": "#0B132B"
       },
-      "versionCode": 12,
+      "versionCode": 14,
       "googleServicesFile": "./google-services.json",
       "predictiveBackGestureEnabled": false,
-      "usesCleartextTraffic": true
+      "usesCleartextTraffic": true,
+      "permissions": [
+        "com.google.android.gms.permission.AD_ID"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"

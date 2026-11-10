@@ -1,9 +1,10 @@
 import React from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import WebView from 'react-native-webview';
+import { withAlpha } from '../constants';
+import { LatestViewModel } from '../types';
 import { CategoryTabBar } from './CategoryTabBar';
 import { SourceTabBar } from './SourceTabBar';
-import { LatestViewModel } from '../types';
 
 interface HtmlFeedViewProps {
   vm: LatestViewModel;
@@ -14,8 +15,8 @@ export function HtmlFeedView({ vm }: HtmlFeedViewProps) {
 
   return (
     <View style={[styles.htmlScreen, { backgroundColor: colors.background }]}>
+      <CategoryTabBar vm={vm} sticky />
       <View style={styles.tabContainer}>
-        <CategoryTabBar vm={vm} />
         <SourceTabBar vm={vm} />
       </View>
 
@@ -24,7 +25,12 @@ export function HtmlFeedView({ vm }: HtmlFeedViewProps) {
           source={{ uri: selectedFeed.url }}
           startInLoadingState
           renderLoading={() => (
-            <View style={styles.webViewLoading}>
+            <View
+              style={[
+                styles.webViewLoading,
+                { backgroundColor: withAlpha(colors.background, 0.72) },
+              ]}
+            >
               <ActivityIndicator size="large" color={colors.primary} />
             </View>
           )}
@@ -54,6 +60,5 @@ const styles = StyleSheet.create({
     bottom: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.65)',
   },
 });

@@ -91,10 +91,14 @@ function setupAdInstance(): void {
         fn();
       }
 
-      // Retry loading: if HTTP 403 (Forbidden/misconfigured), back off for 5 minutes; otherwise wait 30 seconds
+      // Retry loading: if HTTP 403 or unit is propagating on Google servers (Publisher data not found / no-fill),
+      // back off for 2 minutes to prevent rate-limiting while Google syncs; otherwise wait 60 seconds
       const errorMsg = String(error?.message || error || '');
-      const is403 = errorMsg.includes('403');
-      const retryDelayMs = is403 ? 300000 : 30000;
+      const isPropagatingOr403 =
+        errorMsg.includes('403') ||
+        errorMsg.includes('Publisher data not found') ||
+        errorMsg.includes('no-fill');
+      const retryDelayMs = isPropagatingOr403 ? 120000 : 60000;
 
       setTimeout(() => {
         setupAdInstance();
