@@ -1,4 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import he from 'he';
+import { Image } from 'react-native';
 import { NewsArticle } from '../types';
 import {
   extractArticleImagesFromHtml,
@@ -7,7 +9,91 @@ import {
   sanitizeImageUrl,
 } from '../utils/content';
 
+interface CachedImageMeta {
+  imageUrl?: string;
+  resolvedUrl?: string;
+  videoUrl?: string;
+  images?: string[];
+  updatedAt: number;
+}
+
+const IMAGE_CACHE_STORAGE_KEY = '@it_news_image_meta_cache_v1';
+const MAX_IMAGE_CACHE_ENTRIES = 600;
+const IMAGE_CACHE_TTL_MS = 1000 * 60 * 60 * 48; // 48 hours
+
 const googleNewsResolvedCache = new Map<string, string>();
+const imageMetaMemoryCache = new Map<string, CachedImageMeta>();
+const prefetchedImageUrls = new Set<string>();
+let isImageCacheLoaded = false;
+let imageCacheLoadPromise: Promise<void> | null = null;
+let saveCacheTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function ensureImageCacheLoaded(): Promise<void> {
+  if (isImageCacheLoaded) return;
+  if (imageCacheLoadPromise) return imageCacheLoadPromise;
+
+  imageCacheLoadPromise = (async () => {
+    try {
+      const raw = await AsyncStorage.getItem(IMAGE_CACHE_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, CachedImageMeta>;
+        const now = Date.now();
+        for (const [k, v] of Object.entries(parsed)) {
+          if (v && typeof v === 'object' && now - (v.updatedAt || 0) < IMAGE_CACHE_TTL_MS) {
+            imageMetaMemoryCache.set(k, v);
+            if (v.resolvedUrl && k.includes('news.google.com')) {
+              googleNewsResolvedCache.set(k, v.resolvedUrl);
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignore corrupt cache
+    } finally {
+      isImageCacheLoaded = true;
+      imageCacheLoadPromise = null;
+    }
+  })();
+
+  return imageCacheLoadPromise;
+}
+
+function scheduleSaveImageCache(): void {
+  if (saveCacheTimer) return;
+  saveCacheTimer = setTimeout(() => {
+    saveCacheTimer = null;
+    try {
+      // Trim oldest entries if exceeding cap
+      if (imageMetaMemoryCache.size > MAX_IMAGE_CACHE_ENTRIES) {
+        const entries = Array.from(imageMetaMemoryCache.entries()).sort(
+          (a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0),
+        );
+        imageMetaMemoryCache.clear();
+        for (const [k, v] of entries.slice(0, MAX_IMAGE_CACHE_ENTRIES)) {
+          imageMetaMemoryCache.set(k, v);
+        }
+      }
+      const obj: Record<string, CachedImageMeta> = {};
+      imageMetaMemoryCache.forEach((v, k) => {
+        obj[k] = v;
+      });
+      void AsyncStorage.setItem(IMAGE_CACHE_STORAGE_KEY, JSON.stringify(obj));
+    } catch {
+      // Non-critical cache write failure
+    }
+  }, 800);
+}
+
+function upsertImageMetaCache(key: string, patch: Partial<CachedImageMeta>): void {
+  if (!key) return;
+  const existing = imageMetaMemoryCache.get(key);
+  imageMetaMemoryCache.set(key, {
+    ...existing,
+    ...patch,
+    updatedAt: Date.now(),
+  });
+  scheduleSaveImageCache();
+}
 
 export async function resolveGoogleNewsUrl(googleUrl: string): Promise<string | null> {
   if (!googleUrl.includes('news.google.com/rss/articles/') && !googleUrl.includes('news.google.com/articles/')) {
@@ -179,10 +265,60 @@ const FETCH_HEADERS = {
 };
 
 export const imageService = {
+  /**
+   * Apply any cached imageUrl / resolvedUrl / videoUrl to articles immediately (avoids re-fetching API/HTML)
+   */
+  async applyCachedMetadata(articles: NewsArticle[]): Promise<NewsArticle[]> {
+    await ensureImageCacheLoaded();
+    let changed = false;
+    const result = articles.map((item) => {
+      const cached = imageMetaMemoryCache.get(item.link) || imageMetaMemoryCache.get(item.id);
+      if (!cached) return item;
+      const nextImage = item.imageUrl || cached.imageUrl;
+      const nextVideo = item.videoUrl || cached.videoUrl;
+      const nextLink = cached.resolvedUrl && item.link.includes('news.google.com') ? cached.resolvedUrl : item.link;
+      if (nextImage !== item.imageUrl || nextVideo !== item.videoUrl || nextLink !== item.link) {
+        changed = true;
+        return {
+          ...item,
+          link: nextLink,
+          ...(nextImage ? { imageUrl: nextImage } : {}),
+          ...(nextVideo ? { videoUrl: nextVideo } : {}),
+        };
+      }
+      return item;
+    });
+    return changed ? result : articles;
+  },
+
+  /**
+   * Warm native Image disk/memory cache for top article thumbnails in parallel
+   */
+  prefetchImages(urls: Array<string | undefined>, limit: number = 24): void {
+    let count = 0;
+    for (const raw of urls) {
+      if (count >= limit) break;
+      const clean = sanitizeImageUrl(raw);
+      if (!clean || prefetchedImageUrls.has(clean)) continue;
+      prefetchedImageUrls.add(clean);
+      count++;
+      Image.prefetch(clean).catch(() => {
+        prefetchedImageUrls.delete(clean);
+      });
+    }
+  },
+
   async fetchArticleImagesFromLink(link: string): Promise<string[]> {
     if (!link || !/^https?:\/\//i.test(link)) return [];
+    await ensureImageCacheLoaded();
+
+    const cached = imageMetaMemoryCache.get(link);
+    if (cached?.images && cached.images.length > 0) {
+      return cached.images;
+    }
+
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 12000);
+    const timeoutId = setTimeout(() => controller.abort(), 9000);
 
     try {
       let targetUrl = link;
@@ -226,7 +362,15 @@ export const imageService = {
         }
       }
       if (!html) return [];
-      return extractArticleImagesFromHtml(html, targetUrl);
+      const extractedImages = extractArticleImagesFromHtml(html, targetUrl);
+      if (extractedImages.length > 0) {
+        upsertImageMetaCache(link, {
+          images: extractedImages,
+          imageUrl: extractedImages[0],
+          ...(targetUrl !== link ? { resolvedUrl: targetUrl } : {}),
+        });
+      }
+      return extractedImages;
     } catch {
       return [];
     } finally {
@@ -239,15 +383,24 @@ export const imageService = {
     onUpdate: (updatedArticles: NewsArticle[]) => void,
     limit: number = 40,
   ): Promise<void> {
-    const pending = articles.filter((item) => !sanitizeImageUrl(item.imageUrl)).slice(0, limit);
+    await ensureImageCacheLoaded();
+
+    // 1. Apply cached OG images immediately in one single batch update
+    const hydrated = await this.applyCachedMetadata(articles);
+    if (hydrated !== articles) {
+      onUpdate(hydrated);
+    }
+
+    const pending = hydrated.filter((item) => !sanitizeImageUrl(item.imageUrl)).slice(0, limit);
     if (pending.length === 0) return;
 
-    let current = [...articles];
+    let current = [...hydrated];
+    let hasNetworkUpdates = false;
 
     await Promise.allSettled(
       pending.map(async (article) => {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 12000);
+        const timeoutId = setTimeout(() => controller.abort(), 9000);
 
         try {
           let targetUrl = article.link;
@@ -293,6 +446,16 @@ export const imageService = {
           const videoUrl = !article.videoUrl ? extractVideoUrl(html) : undefined;
           if (!imageUrl && !videoUrl && targetUrl === article.link) return;
 
+          upsertImageMetaCache(article.link, {
+            ...(imageUrl ? { imageUrl } : {}),
+            ...(videoUrl ? { videoUrl } : {}),
+            ...(targetUrl !== article.link ? { resolvedUrl: targetUrl } : {}),
+          });
+          if (imageUrl) {
+            this.prefetchImages([imageUrl], 1);
+          }
+
+          hasNetworkUpdates = true;
           current = current.map((item) =>
             item.id === article.id
               ? {
@@ -303,7 +466,6 @@ export const imageService = {
                 }
               : item,
           );
-          onUpdate(current);
         } catch {
           // Best effort image enrichment
         } finally {
@@ -311,5 +473,9 @@ export const imageService = {
         }
       }),
     );
+
+    if (hasNetworkUpdates) {
+      onUpdate(current);
+    }
   },
 };

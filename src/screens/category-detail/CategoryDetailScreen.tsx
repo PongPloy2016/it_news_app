@@ -71,7 +71,7 @@ export function CategoryDetailScreen() {
     <View style={[styles.container, { backgroundColor: colors.background, paddingTop: insets.top }]}>
       <CategoryDetailHeader vm={vm} />
 
-      {isLoading ? (
+      {isLoading || isRefreshing ? (
         <View style={styles.loadingContainer}>
           <CustomRefreshHeader
             visible={true}

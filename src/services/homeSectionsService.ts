@@ -3,6 +3,7 @@ import { getCategoryVisual } from '../config/categoryVisuals';
 import { articleRepository } from '../data/database/articles';
 import { dedupeAndSortArticles } from '../data/rss/dedupe';
 import { feedService } from './feedService';
+import { imageService } from './imageService';
 import { NewsArticle } from '../types';
 
 export class HomeSectionsService {
@@ -39,10 +40,16 @@ export class HomeSectionsService {
           const knownImages = new Map(
             (cachedBefore || []).filter((a) => a.imageUrl).map((a) => [a.id, a.imageUrl]),
           );
-          const sorted = dedupeAndSortArticles(merged).map((a) => ({
-            ...a,
-            imageUrl: a.imageUrl ?? knownImages.get(a.id),
-          }));
+          const sorted = await imageService.applyCachedMetadata(
+            dedupeAndSortArticles(merged).map((a) => ({
+              ...a,
+              imageUrl: a.imageUrl ?? knownImages.get(a.id),
+            })),
+          );
+          imageService.prefetchImages(
+            sorted.slice(0, 4).map((a) => a.imageUrl),
+            4,
+          );
           void articleRepository.saveCachedFeedArticles(group.key, sorted);
           return sorted;
         }

@@ -1,12 +1,13 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, memo } from 'react';
 import {
   ActivityIndicator,
   Animated,
   FlatList,
   Image,
+  InteractionManager,
   Linking,
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -210,7 +211,7 @@ export interface ArticleDetailItemProps {
   showToast: (msg: string) => void;
 }
 
-export function ArticleDetailItem({
+export const ArticleDetailItem = memo(function ArticleDetailItem({
   article,
   isActive,
   navigation,
@@ -258,16 +259,29 @@ export function ArticleDetailItem({
     };
   }, []);
 
-  // Mark article as read when active
+  // Mark article as read after navigation transition finishes so Home/Feed doesn't re-render mid-push
   useEffect(() => {
-    if (isActive && article?.id) {
+    if (!isActive || !article?.id) return;
+    const task = InteractionManager.runAfterInteractions(() => {
       markAsRead(article.id);
-    }
+    });
+    return () => task.cancel();
   }, [isActive, article?.id, markAsRead]);
 
   // Content fetching & instant rich parsing
   const [fullArticleData, setFullArticleData] = useState<FullArticleResult | null>(null);
   const [isLoadingFullContent, setIsLoadingFullContent] = useState(false);
+  const [isHeavyReady, setIsHeavyReady] = useState(false);
+
+  // Defer heavy below-the-fold widgets (ads, related cards, AI summary) until transition completes
+  useEffect(() => {
+    if (!isActive) return;
+    if (isHeavyReady) return;
+    const task = InteractionManager.runAfterInteractions(() => {
+      setIsHeavyReady(true);
+    });
+    return () => task.cancel();
+  }, [isActive, isHeavyReady]);
 
   // Immediate parsing of article content if available from RSS
   const initialBlocksResult = useMemo(() => {
@@ -319,7 +333,7 @@ export function ArticleDetailItem({
 
   useEffect(() => {
     let isMounted = true;
-    if (!article?.link) return;
+    if (!isActive || !article?.link) return;
 
     setFullArticleData(null);
 
@@ -343,7 +357,7 @@ export function ArticleDetailItem({
     return () => {
       isMounted = false;
     };
-  }, [article?.link, article?.id, initialBlocksResult]);
+  }, [isActive, article?.link, article?.id, initialBlocksResult]);
 
   const activeContent =
     fullArticleData?.fullText || initialBlocksResult?.fullText || article?.content || article?.description || '';
@@ -390,9 +404,9 @@ export function ArticleDetailItem({
   }, [activeContent]);
 
   const aiSummary = useMemo(() => {
-    if (!article) return null;
+    if (!article || !isActive || !isHeavyReady) return null;
     return generateAiSummary(article.title, activeContent);
-  }, [article, activeContent]);
+  }, [article, activeContent, isActive, isHeavyReady]);
 
   const cleanLead = useMemo(() => cleanLeadText(article?.description), [article?.description]);
 
@@ -1580,8 +1594,8 @@ export function ArticleDetailItem({
             </View>
           </View>
 
-          {/* Ad Banner inside content */}
-          <AdBanner style={styles.detailAdBanner} />
+          {/* Ad Banner inside content (deferred until transition finishes) */}
+          {isActive && isHeavyReady && <AdBanner style={styles.detailAdBanner} />}
 
           {/* Open Original Source Link Button */}
           <Pressable
@@ -1686,8 +1700,8 @@ export function ArticleDetailItem({
             </View>
           )}
 
-          {/* Related News Section */}
-          {remainingRelated.length > 0 && (
+          {/* Related News Section (deferred until transition finishes) */}
+          {isActive && isHeavyReady && remainingRelated.length > 0 && (
             <View style={[styles.relatedSection, { borderTopColor: colors.border }]}>
               <View style={styles.relatedHeaderRow}>
                 <View style={[styles.relatedHeaderIconWrap, { backgroundColor: colors.surfaceVariant }]}>
@@ -1764,7 +1778,7 @@ export function ArticleDetailItem({
       </Animated.View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   itemRoot: {

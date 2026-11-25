@@ -1,8 +1,93 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useEffect, useRef } from 'react';
-import { Animated, Dimensions, Easing, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { memo, useEffect, useRef, useState } from 'react';
+import { Animated, Dimensions, Easing, LayoutChangeEvent, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { useNews } from '../store/NewsContext';
 import { CardLayoutOption } from '../types';
+
+const SHIMMER_SCREEN_WIDTH = Dimensions.get('window').width;
+
+// Callstack-style single shared native-driver shimmer loop (ref-counted so only 1 loop runs globally)
+const sharedShimmerAnim = new Animated.Value(0);
+let activeShimmerCount = 0;
+let sharedShimmerLoop: Animated.CompositeAnimation | null = null;
+
+function acquireSharedShimmer(): () => void {
+  activeShimmerCount++;
+  if (activeShimmerCount === 1) {
+    sharedShimmerAnim.setValue(0);
+    sharedShimmerLoop = Animated.loop(
+      Animated.timing(sharedShimmerAnim, {
+        toValue: 1,
+        duration: 1300,
+        easing: Easing.bezier(0.4, 0, 0.2, 1),
+        useNativeDriver: true,
+      }),
+    );
+    sharedShimmerLoop.start();
+  }
+  return () => {
+    activeShimmerCount = Math.max(0, activeShimmerCount - 1);
+    if (activeShimmerCount === 0 && sharedShimmerLoop) {
+      sharedShimmerLoop.stop();
+      sharedShimmerLoop = null;
+    }
+  };
+}
+
+export const ShimmerOverlay = memo(function ShimmerOverlay({
+  width: initialWidth = SHIMMER_SCREEN_WIDTH,
+  isDark,
+}: {
+  width?: number;
+  isDark: boolean;
+}) {
+  const [measuredWidth, setMeasuredWidth] = useState(initialWidth);
+
+  useEffect(() => {
+    return acquireSharedShimmer();
+  }, []);
+
+  const handleLayout = (e: LayoutChangeEvent) => {
+    const w = e.nativeEvent.layout.width;
+    if (w > 0 && Math.abs(w - measuredWidth) > 4) {
+      setMeasuredWidth(w);
+    }
+  };
+
+  const gradientWidth = Math.max(120, Math.round(measuredWidth * 0.72));
+  const translateX = sharedShimmerAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-gradientWidth, measuredWidth],
+  });
+
+  return (
+    <View
+      pointerEvents="none"
+      onLayout={handleLayout}
+      style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}
+    >
+      <Animated.View
+        style={{
+          width: gradientWidth,
+          height: '100%',
+          transform: [{ translateX }],
+        }}
+      >
+        <LinearGradient
+          colors={
+            isDark
+              ? ['rgba(255,255,255,0)', 'rgba(255,255,255,0.10)', 'rgba(255,255,255,0)']
+              : ['rgba(255,255,255,0)', 'rgba(255,255,255,0.72)', 'rgba(255,255,255,0)']
+          }
+          start={{ x: 0, y: 0.5 }}
+          end={{ x: 1, y: 0.5 }}
+          style={{ width: '100%', height: '100%' }}
+        />
+      </Animated.View>
+    </View>
+  );
+});
 
 interface Props {
   layout?: CardLayoutOption;
@@ -43,9 +128,11 @@ export function SkeletonCard({ layout = 'magazine' }: Props) {
           {
             backgroundColor: colors.surface,
             borderColor: colors.border,
+            overflow: 'hidden',
           },
         ]}
       >
+        <ShimmerOverlay isDark={isDark} />
         <View style={styles.compactLeft}>
           <Animated.View
             style={[
@@ -100,9 +187,11 @@ export function SkeletonCard({ layout = 'magazine' }: Props) {
         {
           backgroundColor: colors.surface,
           borderColor: colors.border,
+          overflow: 'hidden',
         },
       ]}
     >
+      <ShimmerOverlay isDark={isDark} />
       <Animated.View
         style={[
           styles.magazineImageSkeleton,
@@ -182,9 +271,11 @@ export function SkeletonGridCard() {
         {
           backgroundColor: colors.surface,
           borderColor: colors.border,
+          overflow: 'hidden',
         },
       ]}
     >
+      <ShimmerOverlay width={CARD_WIDTH} isDark={isDark} />
       <Animated.View
         style={[
           styles.gridImageSkeleton,
@@ -429,9 +520,11 @@ export function HomeEditorialSkeleton() {
             {
               backgroundColor: colors.surface,
               borderColor: colors.border,
+              overflow: 'hidden',
             },
           ]}
         >
+          <ShimmerOverlay isDark={isDark} />
           {/* Subtle background placeholder */}
           <Animated.View
             style={[
@@ -514,9 +607,11 @@ export function HomeEditorialSkeleton() {
               {
                 backgroundColor: colors.surface,
                 borderColor: colors.border,
+                overflow: 'hidden',
               },
             ]}
           >
+            <ShimmerOverlay isDark={isDark} />
             {/* Left square thumbnail */}
             <Animated.View
               style={[

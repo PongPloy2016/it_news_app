@@ -19,6 +19,7 @@ import { useNews } from '../store/NewsContext';
 import { MainTabParamList, RootStackParamList } from '../types';
 import { formatRelative } from '../utils/content';
 import { analyticsService } from '../services/analyticsService';
+import { InterstitialLoadingState, subscribeInterstitialLoading } from '../services/interstitialService';
 import { getCategoryVisual, getCategoryShortLabel, getCategoryTitle } from '../config/categoryVisuals';
 import { typography } from '../theme';
 
@@ -66,28 +67,20 @@ function DrawerContent(props: DrawerContentComponentProps) {
 
   const closeDrawer = () => {
     try {
-      if (typeof (props.navigation as any).closeDrawer === 'function') {
-        (props.navigation as any).closeDrawer();
-        return;
-      }
-    } catch {}
-
-    try {
       if (props.state?.key) {
         props.navigation.dispatch({
           ...DrawerActions.closeDrawer(),
           target: props.state.key,
         });
-        return;
+      } else {
+        props.navigation.dispatch(DrawerActions.closeDrawer());
       }
     } catch {}
 
     try {
-      props.navigation.dispatch(DrawerActions.closeDrawer());
-    } catch {}
-
-    try {
-      props.navigation.getParent()?.dispatch(DrawerActions.closeDrawer());
+      if (typeof (props.navigation as any).closeDrawer === 'function') {
+        (props.navigation as any).closeDrawer();
+      }
     } catch {}
   };
 
@@ -291,10 +284,16 @@ function DrawerContent(props: DrawerContentComponentProps) {
   };
 
   return (
-    <View style={[styles.drawerContainer, { backgroundColor: colors.surface, paddingTop: insets.top }]}>
+    <View
+      collapsable={false}
+      style={[styles.drawerContainer, { backgroundColor: colors.surface, paddingTop: insets.top }]}
+    >
       {/* 1. Modern Unified Header */}
-      <View style={[styles.topHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
-        <View style={styles.topHeaderLeft}>
+      <View
+        collapsable={false}
+        style={[styles.topHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}
+      >
+        <View collapsable={false} style={styles.topHeaderLeft}>
           <View style={styles.titleRow}>
             <Text style={[styles.drawerTitle, { color: colors.text, fontSize: 16 * scale }]}>
               หมวดหมู่ข่าวสาร
@@ -313,12 +312,18 @@ function DrawerContent(props: DrawerContentComponentProps) {
           </View>
         </View>
 
-        <View style={styles.topHeaderActions}>
+        <View collapsable={false} style={styles.topHeaderActions}>
           <Pressable
-            hitSlop={8}
+            collapsable={false}
+            hitSlop={6}
             onPress={() => void refresh(true)}
             disabled={isRefreshing}
-            style={[styles.headerActionCircle, { backgroundColor: colors.surfaceVariant }]}
+            style={({ pressed }) => [
+              styles.headerActionCircle,
+              {
+                backgroundColor: pressed ? withAlpha(colors.primary, 0.18) : colors.surfaceVariant,
+              },
+            ]}
             accessibilityLabel="รีเฟรชข่าว"
           >
             {isRefreshing ? (
@@ -329,13 +334,14 @@ function DrawerContent(props: DrawerContentComponentProps) {
           </Pressable>
 
           <Pressable
-            hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
+            collapsable={false}
+            hitSlop={10}
             onPress={closeDrawer}
             style={({ pressed }) => [
               styles.headerActionCircle,
               {
                 backgroundColor: pressed ? withAlpha(colors.primary, 0.22) : colors.surfaceVariant,
-                marginLeft: 6,
+                marginLeft: 10,
               },
             ]}
             accessibilityLabel="ปิดเมนูข้าง"
@@ -705,6 +711,7 @@ function DrawerContent(props: DrawerContentComponentProps) {
                       source={{ uri: visual.image }}
                       style={styles.moduleThumbImage}
                       resizeMode="cover"
+                      fadeDuration={0}
                     />
                     <View
                       style={[
@@ -1419,30 +1426,63 @@ function MainDrawer() {
   );
 }
 
+function NavigationLoadingOverlay() {
+  const { colors, scale } = useNews();
+  const [loadingState, setLoadingState] = useState<InterstitialLoadingState>({
+    visible: false,
+    message: '',
+  });
+
+  useEffect(() => {
+    return subscribeInterstitialLoading(setLoadingState);
+  }, []);
+
+  if (!loadingState.visible) return null;
+
+  return (
+    <View style={styles.navLoadingOverlay} pointerEvents="auto">
+      <View
+        style={[
+          styles.navLoadingCard,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={[styles.navLoadingText, { color: colors.text, fontSize: 13.5 * scale }]}>
+          {loadingState.message || 'กำลังเปิดข่าว...'}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 export function RootNavigator() {
   const { colors, scale } = useNews();
   return (
-    <Stack.Navigator
-      screenOptions={{
-        headerStyle: { backgroundColor: colors.surface },
-        headerTintColor: colors.text,
-        headerTitleStyle: { fontWeight: '800', fontSize: 18 * scale },
-        contentStyle: { backgroundColor: colors.background },
-      }}
-    >
-      <Stack.Screen name="MainTabs" component={MainDrawer} options={{ headerShown: false }} />
-      <Stack.Screen name="Article" component={ArticleDetailScreen} options={{ headerShown: false }} />
-      <Stack.Screen
-        name="CategoryDetail"
-        component={CategoryDetailScreen}
-        options={{ headerShown: false }}
-      />
-      <Stack.Screen
-        name="WebView"
-        component={WebViewScreen}
-        options={({ route }) => ({ title: route.params.title ?? 'เปิดข่าว' })}
-      />
-    </Stack.Navigator>
+    <View style={{ flex: 1 }}>
+      <Stack.Navigator
+        screenOptions={{
+          headerStyle: { backgroundColor: colors.surface },
+          headerTintColor: colors.text,
+          headerTitleStyle: { fontWeight: '800', fontSize: 18 * scale },
+          contentStyle: { backgroundColor: colors.background },
+        }}
+      >
+        <Stack.Screen name="MainTabs" component={MainDrawer} options={{ headerShown: false }} />
+        <Stack.Screen name="Article" component={ArticleDetailScreen} options={{ headerShown: false }} />
+        <Stack.Screen
+          name="CategoryDetail"
+          component={CategoryDetailScreen}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="WebView"
+          component={WebViewScreen}
+          options={({ route }) => ({ title: route.params.title ?? 'เปิดข่าว' })}
+        />
+      </Stack.Navigator>
+      <NavigationLoadingOverlay />
+    </View>
   );
 }
 
@@ -1968,5 +2008,35 @@ const styles = StyleSheet.create({
     borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  navLoadingOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(6, 10, 20, 0.42)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 9999,
+  },
+  navLoadingCard: {
+    minWidth: 180,
+    paddingHorizontal: 24,
+    paddingVertical: 18,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+  },
+  navLoadingText: {
+    fontWeight: '700',
+    textAlign: 'center',
   },
 });

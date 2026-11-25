@@ -1,8 +1,8 @@
 import { NativeModules, Platform, Linking } from 'react-native';
 import { RemoteAppSettings } from '../types';
 
-export const CURRENT_APP_VERSION = '1.0.6';
-export const CURRENT_VERSION_CODE = 12;
+export const CURRENT_APP_VERSION = '1.0.8';
+export const CURRENT_VERSION_CODE = 15;
 export const PLAY_STORE_PACKAGE_NAME = 'com.pongploydev.technewsth.app';
 export const PLAY_STORE_WEB_URL = `https://play.google.com/store/apps/details?id=${PLAY_STORE_PACKAGE_NAME}`;
 export const PLAY_STORE_MARKET_URI = `market://details?id=${PLAY_STORE_PACKAGE_NAME}`;
@@ -77,6 +77,8 @@ export function compareSemver(v1: string, v2: string): number {
 }
 
 class InAppUpdateService {
+  private playNotOwnedOnDevice = false;
+
   /**
    * Check whether native InAppUpdateModule is supported on this platform.
    */
@@ -88,7 +90,7 @@ class InAppUpdateService {
    * Query Google Play In-App Updates API for update availability on Android.
    */
   public async getPlayUpdateInfo(): Promise<InAppUpdateInfo | null> {
-    if (!this.isSupported()) {
+    if (!this.isSupported() || this.playNotOwnedOnDevice) {
       return null;
     }
 
@@ -96,7 +98,14 @@ class InAppUpdateService {
       const info: InAppUpdateInfo = await InAppUpdateModule.checkUpdate();
       return info;
     } catch (err: any) {
-      console.warn('[InAppUpdateService] checkUpdate failed (normal if not installed from Google Play):', err?.message);
+      const msg = String(err?.message || '');
+      if (msg.includes('ERROR_APP_NOT_OWNED') || msg.includes('-10')) {
+        this.playNotOwnedOnDevice = true;
+        return null;
+      }
+      if (!__DEV__) {
+        console.warn('[InAppUpdateService] checkUpdate failed:', msg);
+      }
       return null;
     }
   }

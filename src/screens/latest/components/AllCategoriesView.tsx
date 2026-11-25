@@ -1,8 +1,10 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  FlatList,
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -61,20 +63,270 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
   } = vm;
 
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [showReadyPill, setShowReadyPill] = useState(false);
+  const wasBusyRef = useRef(false);
   const isEn = resolvedLanguage === 'en';
   const hiddenCount = homePrefs.hiddenCategories.length;
 
-  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const y = e.nativeEvent.contentOffset.y;
-    if (y > 520 && !showScrollTop) {
-      setShowScrollTop(true);
-    } else if (y <= 520 && showScrollTop) {
-      setShowScrollTop(false);
-    }
-  };
+  const visibleSections = useMemo(
+    () => orderedHomeGroups.filter((g) => (categorySections[g.key]?.length || 0) > 0),
+    [orderedHomeGroups, categorySections],
+  );
 
-  // Initial Skeleton Loading State
-  if (isSectionsLoading && Object.keys(categorySections).length === 0) {
+  // Notify user briefly when loading/refreshing finishes and list is ready to click
+  useEffect(() => {
+    const isBusy = isRefreshing || isSectionsLoading;
+    if (isBusy) {
+      wasBusyRef.current = true;
+      setShowReadyPill(false);
+      return;
+    }
+    if (wasBusyRef.current && visibleSections.length > 0) {
+      wasBusyRef.current = false;
+      setShowReadyPill(true);
+      const timer = setTimeout(() => setShowReadyPill(false), 2600);
+      return () => clearTimeout(timer);
+    }
+  }, [isRefreshing, isSectionsLoading, visibleSections.length]);
+
+  const handleOpenCustomizer = useCallback(
+    () => setIsHomeCustomizerOpen(true),
+    [setIsHomeCustomizerOpen],
+  );
+
+  const handleScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const y = e.nativeEvent.contentOffset.y;
+    setShowScrollTop((prev) => {
+      const next = y > 520;
+      return prev === next ? prev : next;
+    });
+  }, []);
+
+  const listHeader = useMemo(
+    () => (
+      <>
+        {/* Smart Editorial Briefing Header */}
+        <HomeEditorialHeader
+          totalArticlesCount={totalAllArticlesCount}
+          visibleCategoriesCount={orderedHomeGroups.length}
+          followedCount={followedCategories.length}
+          lastUpdated={lastUpdated}
+          sectionLayout={homePrefs.sectionLayout}
+          onCycleLayout={cycleHomeSectionLayout}
+          onOpenCustomizer={
+            remoteSettings.home_customizer_enabled !== false
+              ? handleOpenCustomizer
+              : undefined
+          }
+        />
+
+        {isRefreshing && (
+          <HomeLoadingProgressCard
+            progress={loadProgress}
+            statusText={loadingStageText}
+            color={colors.primary}
+          />
+        )}
+
+        <CustomRefreshHeader
+          visible={isRefreshing}
+          label="กำลังอัปเดตข่าวทุกหมวดหมู่..."
+          color={colors.primary}
+        />
+
+        {showReadyPill && !isRefreshing && (
+          <View
+            style={[
+              styles.readyBanner,
+              {
+                backgroundColor: withAlpha('#10B981', 0.12),
+                borderColor: withAlpha('#10B981', 0.35),
+              },
+            ]}
+          >
+            <MaterialCommunityIcons name="check-circle" size={16 * scale} color="#10B981" />
+            <Text style={[styles.readyBannerText, { color: colors.text, fontSize: 12 * scale }]}>
+              {isEn ? 'Latest news ready • Tap any story to read' : 'ข่าวล่าสุดพร้อมแล้ว • แตะข่าวเพื่อเปิดอ่านได้เลย'}
+            </Text>
+          </View>
+        )}
+
+        {/* 1. Flash Dispatch Ticker (ข่าวด่วนหมุนเวียน) */}
+        {remoteSettings.home_ticker_enabled !== false && homePrefs.showTicker && (
+          <FlashDispatchTicker
+            articles={tickerArticles}
+            onPressArticle={handlePressArticle}
+          />
+        )}
+
+        {/* 2. Hero Showcase Slider + Trending Highlights */}
+        {remoteSettings.home_hero_enabled !== false && homePrefs.showHero && (
+          <HeroShowcase
+            heroArticles={heroArticles}
+            highlightArticles={highlightArticles}
+            onPressArticle={handlePressArticle}
+          />
+        )}
+
+        {/* 3. Quick Category Jump Bar (แถบทางลัดหมวดหมู่) */}
+        {remoteSettings.home_quick_nav_enabled !== false && homePrefs.showQuickNav && (
+          <CategoryQuickNav
+            groups={orderedHomeGroups}
+            totalArticlesCount={totalAllArticlesCount}
+            categorySections={categorySections}
+            followedCategories={followedCategories}
+            onSelectCategory={handleSelectCategoryQuickNav}
+            onOpenCustomizer={
+              remoteSettings.home_customizer_enabled !== false
+                ? handleOpenCustomizer
+                : undefined
+            }
+          />
+        )}
+      </>
+    ),
+    [
+      totalAllArticlesCount,
+      orderedHomeGroups,
+      followedCategories,
+      lastUpdated,
+      homePrefs.sectionLayout,
+      homePrefs.showTicker,
+      homePrefs.showHero,
+      homePrefs.showQuickNav,
+      cycleHomeSectionLayout,
+      remoteSettings.home_customizer_enabled,
+      remoteSettings.home_ticker_enabled,
+      remoteSettings.home_hero_enabled,
+      remoteSettings.home_quick_nav_enabled,
+      handleOpenCustomizer,
+      isRefreshing,
+      showReadyPill,
+      loadProgress,
+      loadingStageText,
+      colors.primary,
+      colors.text,
+      scale,
+      isEn,
+      tickerArticles,
+      handlePressArticle,
+      heroArticles,
+      highlightArticles,
+      categorySections,
+      handleSelectCategoryQuickNav,
+    ],
+  );
+
+  const listFooter = useMemo(() => {
+    if (remoteSettings.home_customizer_enabled === false) return null;
+    return (
+      <Pressable
+        onPress={handleOpenCustomizer}
+        style={({ pressed }) => [
+          styles.customizeFooterCard,
+          {
+            backgroundColor: colors.surface,
+            borderColor: colors.border,
+            opacity: pressed ? 0.82 : 1,
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.customizeFooterIcon,
+            { backgroundColor: withAlpha(colors.primary, 0.14) },
+          ]}
+        >
+          <MaterialCommunityIcons
+            name="tune-variant"
+            size={18 * scale}
+            color={colors.primary}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text
+            style={[
+              styles.customizeFooterTitle,
+              { color: colors.text, fontSize: 13 * scale },
+            ]}
+          >
+            {isEn ? 'Personalize Your Home Feed' : 'ปรับแต่งหน้าแรกในสไตล์คุณ'}
+          </Text>
+          <Text
+            style={[
+              styles.customizeFooterSub,
+              { color: colors.muted, fontSize: 11 * scale },
+            ]}
+          >
+            {hiddenCount > 0
+              ? isEn
+                ? `${hiddenCount} hidden ${hiddenCount === 1 ? 'topic' : 'topics'} • Tap to manage or restore`
+                : `ซ่อนอยู่ ${hiddenCount} หมวดหมู่ (จาก ${feedGroups.length} หมวด) • แตะเพื่อจัดการ`
+              : isEn
+              ? 'Change card style, pin favorite topics, or hide sections'
+              : 'สลับรูปแบบการ์ด ปักหมุดหมวดโปรด หรือซ่อนหมวดที่ไม่ต้องการ'}
+          </Text>
+        </View>
+        <MaterialCommunityIcons
+          name="chevron-right"
+          size={18 * scale}
+          color={colors.primary}
+        />
+      </Pressable>
+    );
+  }, [
+    remoteSettings.home_customizer_enabled,
+    handleOpenCustomizer,
+    colors.surface,
+    colors.border,
+    colors.primary,
+    colors.text,
+    colors.muted,
+    scale,
+    isEn,
+    hiddenCount,
+    feedGroups.length,
+  ]);
+
+  const renderSectionItem = useCallback(
+    ({ item: group, index }: { item: (typeof visibleSections)[number]; index: number }) => {
+      const groupArticles = categorySections[group.key] || [];
+      const shouldShowAd = index === 1 || index === 5;
+
+      return (
+        <View
+          onLayout={(e) => {
+            setCategoryLayout(group.key, e.nativeEvent.layout.y);
+          }}
+        >
+          <CategorySectionBlock
+            group={group}
+            articles={groupArticles}
+            layoutMode={homePrefs.sectionLayout}
+            isFollowed={followedCategories.includes(group.key)}
+            onToggleFollow={toggleFollowCategory}
+            onHideCategory={toggleHideCategory}
+            onPressArticle={handlePressArticle}
+            onViewAll={handleViewAllCategory}
+          />
+          {shouldShowAd && <AdCard style={styles.inFeedSectionAd} />}
+        </View>
+      );
+    },
+    [
+      categorySections,
+      setCategoryLayout,
+      homePrefs.sectionLayout,
+      followedCategories,
+      toggleFollowCategory,
+      toggleHideCategory,
+      handlePressArticle,
+      handleViewAllCategory,
+    ],
+  );
+
+  // Shimmer Loading Gate: wait until ALL category sections finish loading or refreshing before allowing clicks
+  if (isSectionsLoading || isRefreshing) {
     return (
       <View style={[styles.screenContainer, { backgroundColor: colors.background }]}>
         <TopProgressBar progress={loadProgress} visible={true} color={colors.primary} />
@@ -107,11 +359,37 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
       {/* Sticky Top Category Tab Bar */}
       <CategoryTabBar vm={vm} sticky />
 
-      <ScrollView
+      <FlatList
         ref={homeScrollRef}
+        data={visibleSections}
+        keyExtractor={(group) => `cat-section-${group.key}`}
+        renderItem={renderSectionItem}
+        ListHeaderComponent={listHeader}
+        ListFooterComponent={listFooter}
         onScroll={handleScroll}
-        scrollEventThrottle={32}
+        scrollEventThrottle={64}
         showsVerticalScrollIndicator={false}
+        overScrollMode="never"
+        initialNumToRender={2}
+        maxToRenderPerBatch={2}
+        updateCellsBatchingPeriod={50}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
+        onScrollToIndexFailed={(info) => {
+          homeScrollRef.current?.scrollToOffset({
+            offset: info.averageItemLength * info.index + 520,
+            animated: true,
+          });
+          setTimeout(() => {
+            try {
+              homeScrollRef.current?.scrollToIndex({
+                index: info.index,
+                animated: true,
+                viewOffset: 8,
+              });
+            } catch {}
+          }, 120);
+        }}
         contentContainerStyle={[styles.list, { paddingBottom: 32 }]}
         refreshControl={
           <RefreshControl
@@ -121,172 +399,12 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
             colors={[colors.primary]}
           />
         }
-      >
-        {/* Smart Editorial Briefing Header */}
-        <HomeEditorialHeader
-          totalArticlesCount={totalAllArticlesCount}
-          visibleCategoriesCount={orderedHomeGroups.length}
-          followedCount={followedCategories.length}
-          lastUpdated={lastUpdated}
-          sectionLayout={homePrefs.sectionLayout}
-          onCycleLayout={cycleHomeSectionLayout}
-          onOpenCustomizer={
-            remoteSettings.home_customizer_enabled !== false
-              ? () => setIsHomeCustomizerOpen(true)
-              : undefined
-          }
-        />
-
-        {isRefreshing && (
-          <HomeLoadingProgressCard
-            progress={loadProgress}
-            statusText={loadingStageText}
-            color={colors.primary}
-          />
-        )}
-
-        <CustomRefreshHeader
-          visible={isRefreshing}
-          label="กำลังอัปเดตข่าวทุกหมวดหมู่..."
-          color={colors.primary}
-        />
-
-        {/* 1. Flash Dispatch Ticker (ข่าวด่วนหมุนเวียน) */}
-        {remoteSettings.home_ticker_enabled !== false && homePrefs.showTicker && (
-          <FlashDispatchTicker
-            articles={tickerArticles}
-            onPressArticle={handlePressArticle}
-          />
-        )}
-
-        {/* 2. Hero Showcase Slider + Trending Highlights */}
-        {remoteSettings.home_hero_enabled !== false && homePrefs.showHero && (
-          <HeroShowcase
-            heroArticles={heroArticles}
-            highlightArticles={highlightArticles}
-            onPressArticle={handlePressArticle}
-          />
-        )}
-
-        {/* 3. Quick Category Jump Bar (แถบทางลัดหมวดหมู่) */}
-        {remoteSettings.home_quick_nav_enabled !== false && homePrefs.showQuickNav && (
-          <CategoryQuickNav
-            groups={orderedHomeGroups}
-            totalArticlesCount={totalAllArticlesCount}
-            categorySections={categorySections}
-            followedCategories={followedCategories}
-            onSelectCategory={handleSelectCategoryQuickNav}
-            onOpenCustomizer={
-              remoteSettings.home_customizer_enabled !== false
-                ? () => setIsHomeCustomizerOpen(true)
-                : undefined
-            }
-          />
-        )}
-
-        {/* 4. Category Section Blocks (จัดเรียงหมวดปักหมุดขึ้นก่อน พร้อมแทรกโฆษณาในฟีด) */}
-        {(() => {
-          let visibleSectionIndex = 0;
-          return orderedHomeGroups.map((group) => {
-            const groupArticles = categorySections[group.key] || [];
-            if (groupArticles.length === 0) return null;
-
-            const currentIdx = visibleSectionIndex++;
-            // Limit in-feed ads in ScrollView to prevent memory exhaustion (OOM)
-            // Displays at most 2 well-spaced in-feed ads (after 2nd and 6th category sections)
-            const shouldShowAd = currentIdx === 1 || currentIdx === 5;
-
-            return (
-              <React.Fragment key={`cat-section-wrap-${group.key}`}>
-                <View
-                  key={`cat-section-${group.key}`}
-                  onLayout={(e) => {
-                    const y = e.nativeEvent.layout.y;
-                    setCategoryLayout(group.key, y);
-                  }}
-                >
-                  <CategorySectionBlock
-                    group={group}
-                    articles={groupArticles}
-                    layoutMode={homePrefs.sectionLayout}
-                    isFollowed={followedCategories.includes(group.key)}
-                    onToggleFollow={toggleFollowCategory}
-                    onHideCategory={toggleHideCategory}
-                    onPressArticle={handlePressArticle}
-                    onViewAll={handleViewAllCategory}
-                  />
-                </View>
-
-                {shouldShowAd && (
-                  <AdCard style={styles.inFeedSectionAd} />
-                )}
-              </React.Fragment>
-            );
-          });
-        })()}
-
-        {/* 5. Footer Customize / Hidden Topics Card */}
-        {remoteSettings.home_customizer_enabled !== false && (
-          <Pressable
-            onPress={() => setIsHomeCustomizerOpen(true)}
-            style={({ pressed }) => [
-              styles.customizeFooterCard,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                opacity: pressed ? 0.82 : 1,
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.customizeFooterIcon,
-                { backgroundColor: withAlpha(colors.primary, 0.14) },
-              ]}
-            >
-              <MaterialCommunityIcons
-                name="tune-variant"
-                size={18 * scale}
-                color={colors.primary}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text
-                style={[
-                  styles.customizeFooterTitle,
-                  { color: colors.text, fontSize: 13 * scale },
-                ]}
-              >
-                {isEn ? 'Personalize Your Home Feed' : 'ปรับแต่งหน้าแรกในสไตล์คุณ'}
-              </Text>
-              <Text
-                style={[
-                  styles.customizeFooterSub,
-                  { color: colors.muted, fontSize: 11 * scale },
-                ]}
-              >
-                {hiddenCount > 0
-                  ? isEn
-                    ? `${hiddenCount} hidden ${hiddenCount === 1 ? 'topic' : 'topics'} • Tap to manage or restore`
-                    : `ซ่อนอยู่ ${hiddenCount} หมวดหมู่ (จาก ${feedGroups.length} หมวด) • แตะเพื่อจัดการ`
-                  : isEn
-                  ? 'Change card style, pin favorite topics, or hide sections'
-                  : 'สลับรูปแบบการ์ด ปักหมุดหมวดโปรด หรือซ่อนหมวดที่ไม่ต้องการ'}
-              </Text>
-            </View>
-            <MaterialCommunityIcons
-              name="chevron-right"
-              size={18 * scale}
-              color={colors.primary}
-            />
-          </Pressable>
-        )}
-      </ScrollView>
+      />
 
       {/* Floating Scroll-To-Top Pill */}
       {showScrollTop && (
         <Pressable
-          onPress={() => homeScrollRef.current?.scrollTo({ y: 0, animated: true })}
+          onPress={() => homeScrollRef.current?.scrollToOffset({ offset: 0, animated: true })}
           style={({ pressed }) => [
             styles.scrollTopFab,
             {
@@ -381,5 +499,19 @@ const styles = StyleSheet.create({
   },
   inFeedSectionAd: {
     marginVertical: 10,
+  },
+  readyBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginBottom: 10,
+  },
+  readyBannerText: {
+    fontWeight: '700',
   },
 });

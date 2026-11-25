@@ -647,7 +647,7 @@ export const articleContentService = {
       }
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 12000);
+      const timeoutId = setTimeout(() => controller.abort(), 5500);
 
       let html = '';
       let initialVideoUrl: string | undefined;
@@ -692,7 +692,7 @@ export const articleContentService = {
       if (!extracted || extracted.paragraphs.length === 0) {
         try {
           const jinaController = new AbortController();
-          const jinaTimeout = setTimeout(() => jinaController.abort(), 10000);
+          const jinaTimeout = setTimeout(() => jinaController.abort(), 6500);
           const jinaRes = await fetch(`https://r.jina.ai/${targetUrl}`, {
             signal: jinaController.signal,
             headers: {

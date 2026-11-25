@@ -106,6 +106,7 @@ function TabThumbnail({
           source={{ uri: optimizedUri }}
           style={{ width: size, height: size, borderRadius: radius }}
           resizeMode="cover"
+          fadeDuration={0}
           onError={() => setHasError(true)}
         />
       </View>
@@ -169,24 +170,28 @@ export function UnderlineTabBar<T extends string = string>({
     const activeLayout = layouts[activeKey];
     if (activeLayout) {
       if (!isInitialized) {
-        indicatorLeft.setValue(activeLayout.x);
-        indicatorWidth.setValue(activeLayout.width);
+        if (showUnderline) {
+          indicatorLeft.setValue(activeLayout.x);
+          indicatorWidth.setValue(activeLayout.width);
+        }
         setIsInitialized(true);
       } else {
-        Animated.parallel([
-          Animated.spring(indicatorLeft, {
-            toValue: activeLayout.x,
-            useNativeDriver: false,
-            friction: 7,
-            tension: 85,
-          }),
-          Animated.spring(indicatorWidth, {
-            toValue: activeLayout.width,
-            useNativeDriver: false,
-            friction: 7,
-            tension: 85,
-          }),
-        ]).start();
+        if (showUnderline) {
+          Animated.parallel([
+            Animated.spring(indicatorLeft, {
+              toValue: activeLayout.x,
+              useNativeDriver: false,
+              friction: 7,
+              tension: 85,
+            }),
+            Animated.spring(indicatorWidth, {
+              toValue: activeLayout.width,
+              useNativeDriver: false,
+              friction: 7,
+              tension: 85,
+            }),
+          ]).start();
+        }
 
         if (scrollable) {
           scrollViewRef.current?.scrollTo({
@@ -196,7 +201,7 @@ export function UnderlineTabBar<T extends string = string>({
         }
       }
     }
-  }, [activeKey, layouts, isInitialized, scrollable, indicatorLeft, indicatorWidth]);
+  }, [activeKey, layouts, isInitialized, scrollable, showUnderline, indicatorLeft, indicatorWidth]);
 
   const activeIndicatorColor = indicatorColor || colors.primary;
 

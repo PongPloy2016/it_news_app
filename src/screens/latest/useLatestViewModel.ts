@@ -199,16 +199,16 @@ export function useLatestViewModel(): LatestViewModel {
   const [isSectionsLoading, setIsSectionsLoading] = useState(true);
   const [loadProgress, setLoadProgress] = useState(0.12);
   const [loadingStageText, setLoadingStageText] = useState('กำลังเชื่อมต่อแหล่งข่าว...');
-  const [categoryLayouts, setCategoryLayouts] = useState<Record<string, number>>({});
+  const categoryLayoutsRef = useRef<Record<string, number>>({});
   const [sourceLayouts, setSourceLayouts] = useState<Record<string, number>>({});
-  const homeScrollRef = useRef<ScrollView | null>(null);
+  const homeScrollRef = useRef<FlatList<any> | null>(null);
   const flatListRef = useRef<FlatList<NewsArticle> | null>(null);
 
   // Listen to Tap on Brand Header -> Smooth Scroll to top
   useEffect(() => {
     const sub = DeviceEventEmitter.addListener('SCROLL_TO_TOP', () => {
       if (activeGroupKey === 'all') {
-        homeScrollRef.current?.scrollTo({ y: 0, animated: true });
+        homeScrollRef.current?.scrollToOffset({ offset: 0, animated: true });
       } else {
         flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
       }
@@ -297,9 +297,10 @@ export function useLatestViewModel(): LatestViewModel {
     );
   }, [filteredArticles.length]);
 
-  // Load category sections on mount (offline cache first, then fetch fresh)
+  // Load ALL category sections completely before unlocking Home (shows Shimmer wait screen until ready)
   useEffect(() => {
     let isMounted = true;
+    setIsSectionsLoading(true);
     void (async () => {
       try {
         const cached = await homeSectionsService.getCachedCategorySections();
@@ -312,42 +313,15 @@ export function useLatestViewModel(): LatestViewModel {
           }
         }
 
-        if (isMounted && Object.keys(filteredCached).length > 0) {
-          setCategorySections(filteredCached);
-          setIsSectionsLoading(false);
-          setLoadProgress(0.85);
-          setLoadingStageText('โหลดข้อมูลแคชเรียบร้อยแล้ว');
-        } else if (isMounted && articles.length > 0) {
-          setCategorySections({ 'tech-business': articles });
-          setIsSectionsLoading(false);
-          setLoadProgress(0.4);
-          setLoadingStageText('แสดงข่าวล่าสุดเบื้องต้น...');
-        }
-
         if (feedGroups.length > 0) {
           const fresh = await homeSectionsService.fetchAllCategorySections(
             feedGroups,
             (ratio, label) => {
               if (isMounted) {
-                setLoadProgress(0.15 + ratio * 0.85);
+                setLoadProgress(0.1 + ratio * 0.9);
                 if (label) {
-                  setLoadingStageText(`กำลังโหลด${label}...`);
+                  setLoadingStageText(`กำลังโหลดข่าว${label}...`);
                 }
-              }
-            },
-            (categoryKey, catArticles) => {
-              if (isMounted && catArticles.length > 0 && activeKeySet.has(categoryKey)) {
-                setCategorySections((prev) => {
-                  const next: Record<string, NewsArticle[]> = {};
-                  for (const [k, v] of Object.entries(prev)) {
-                    if (activeKeySet.has(k)) {
-                      next[k] = v;
-                    }
-                  }
-                  next[categoryKey] = catArticles;
-                  return next;
-                });
-                setIsSectionsLoading(false);
               }
             },
           );
@@ -360,8 +334,19 @@ export function useLatestViewModel(): LatestViewModel {
             }
             setCategorySections(nextFresh);
             setLoadProgress(1);
-            setLoadingStageText('โหลดข้อมูลข่าวสารครบถ้วนแล้ว');
+            setLoadingStageText('โหลดข่าวครบทุกหมวดหมู่แล้ว');
+          } else if (isMounted && Object.keys(filteredCached).length > 0) {
+            // Offline fallback: use cached sections if network returned empty
+            setCategorySections(filteredCached);
+            setLoadProgress(1);
+            setLoadingStageText('แสดงข่าวจากแคช');
+          } else if (isMounted && articles.length > 0) {
+            setCategorySections({ 'tech-business': articles });
+            setLoadProgress(1);
           }
+        } else if (isMounted && Object.keys(filteredCached).length > 0) {
+          setCategorySections(filteredCached);
+          setLoadProgress(1);
         }
       } catch (err) {
         console.warn('[useLatestViewModel] Category sections load error:', err);
@@ -373,14 +358,6 @@ export function useLatestViewModel(): LatestViewModel {
       isMounted = false;
     };
   }, [feedGroups]);
-
-  // Immediate warm start: if articles load into context while categorySections is empty, unblock immediately
-  useEffect(() => {
-    if (articles.length > 0 && Object.keys(categorySections).length === 0) {
-      setCategorySections({ 'tech-business': articles });
-      setIsSectionsLoading(false);
-    }
-  }, [articles, categorySections]);
 
   // Enrich home articles without images with real OpenGraph thumbnails from web
   useEffect(() => {
@@ -460,60 +437,52 @@ export function useLatestViewModel(): LatestViewModel {
 
   const handleRefreshAll = async (force: boolean = true) => {
     enrichedHomeIdsRef.current.clear();
+    setIsSectionsLoading(true);
     setLoadProgress(0.12);
-    setLoadingStageText('กำลังเริ่มดึงข้อมูลข่าวสาร...');
-    await Promise.allSettled([
-      refresh(force),
-      (async () => {
-        if (feedGroups.length > 0) {
-          const fresh = await homeSectionsService.fetchAllCategorySections(
-            feedGroups,
-            (ratio, label) => {
-              setLoadProgress(0.15 + ratio * 0.85);
-              if (label) {
-                setLoadingStageText(`กำลังอัปเดต${label}...`);
-              }
-            },
-            (categoryKey, catArticles) => {
-              const activeKeySet = new Set(feedGroups.map((g) => g.key));
-              if (catArticles.length > 0 && activeKeySet.has(categoryKey)) {
-                setCategorySections((prev) => {
-                  const next: Record<string, NewsArticle[]> = {};
-                  for (const [k, v] of Object.entries(prev)) {
-                    if (activeKeySet.has(k)) {
-                      next[k] = v;
-                    }
-                  }
-                  next[categoryKey] = catArticles;
-                  return next;
-                });
-              }
-            },
-          );
-          setCategorySections((prev) => {
-            const activeKeySet = new Set(feedGroups.map((g) => g.key));
-            const prevKnown = new Map(
-              Object.values(prev)
-                .flat()
-                .filter((a) => a.imageUrl)
-                .map((a) => [a.id, a.imageUrl]),
+    setLoadingStageText('กำลังเริ่มดึงข้อมูลข่าวสารทุกหมวดหมู่...');
+    try {
+      await Promise.allSettled([
+        refresh(force),
+        (async () => {
+          if (feedGroups.length > 0) {
+            const fresh = await homeSectionsService.fetchAllCategorySections(
+              feedGroups,
+              (ratio, label) => {
+                setLoadProgress(0.15 + ratio * 0.85);
+                if (label) {
+                  setLoadingStageText(`กำลังอัปเดต${label}...`);
+                }
+              },
             );
-            const preserved: Record<string, NewsArticle[]> = {};
-            for (const [k, list] of Object.entries(fresh)) {
-              if (activeKeySet.has(k)) {
-                preserved[k] = list.map((a) => ({
-                  ...a,
-                  imageUrl: a.imageUrl ?? prevKnown.get(a.id),
-                }));
-              }
+            if (Object.keys(fresh).length > 0) {
+              setCategorySections((prev) => {
+                const activeKeySet = new Set(feedGroups.map((g) => g.key));
+                const prevKnown = new Map(
+                  Object.values(prev)
+                    .flat()
+                    .filter((a) => a.imageUrl)
+                    .map((a) => [a.id, a.imageUrl]),
+                );
+                const preserved: Record<string, NewsArticle[]> = {};
+                for (const [k, list] of Object.entries(fresh)) {
+                  if (activeKeySet.has(k)) {
+                    preserved[k] = list.map((a) => ({
+                      ...a,
+                      imageUrl: a.imageUrl ?? prevKnown.get(a.id),
+                    }));
+                  }
+                }
+                void articleRepository.saveCachedCategoryArticles(preserved, Array.from(activeKeySet));
+                return preserved;
+              });
             }
-            void articleRepository.saveCachedCategoryArticles(preserved, Array.from(activeKeySet));
-            return preserved;
-          });
-          setLoadProgress(1);
-        }
-      })(),
-    ]);
+            setLoadProgress(1);
+          }
+        })(),
+      ]);
+    } finally {
+      setIsSectionsLoading(false);
+    }
   };
 
   const handlePressArticle = (
@@ -522,7 +491,6 @@ export function useLatestViewModel(): LatestViewModel {
     categoryKey?: string,
     categoryLabel?: string,
   ) => {
-    markAsRead(item.id);
     void showInterstitialAndNavigate(() => {
       let targetArticles = customArticles;
       let resolvedCatKey = categoryKey;
@@ -593,16 +561,30 @@ export function useLatestViewModel(): LatestViewModel {
 
   const handleSelectCategoryQuickNav = (groupKey: string) => {
     if (groupKey === 'all') {
-      homeScrollRef.current?.scrollTo({ y: 0, animated: true });
+      homeScrollRef.current?.scrollToOffset({ offset: 0, animated: true });
       return;
     }
     const grp = feedGroups.find((g) => g.key === groupKey);
     if (grp) {
       void analyticsService.logCategoryView(grp.key, grp.label, 'quick_nav');
     }
-    const y = categoryLayouts[groupKey];
+    const visibleGroups = orderedHomeGroups.filter(
+      (g) => (categorySections[g.key]?.length || 0) > 0,
+    );
+    const targetIdx = visibleGroups.findIndex((g) => g.key === groupKey);
+    if (targetIdx >= 0 && homeScrollRef.current) {
+      try {
+        homeScrollRef.current.scrollToIndex({
+          index: targetIdx,
+          animated: true,
+          viewOffset: 8,
+        });
+        return;
+      } catch {}
+    }
+    const y = categoryLayoutsRef.current[groupKey];
     if (y !== undefined) {
-      homeScrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: true });
+      homeScrollRef.current?.scrollToOffset({ offset: Math.max(0, y - 8), animated: true });
     } else {
       handleViewAllCategory(groupKey);
     }
@@ -642,9 +624,9 @@ export function useLatestViewModel(): LatestViewModel {
     }
   };
 
-  const setCategoryLayout = (key: string, y: number) => {
-    setCategoryLayouts((prev) => ({ ...prev, [key]: y }));
-  };
+  const setCategoryLayout = useCallback((key: string, y: number) => {
+    categoryLayoutsRef.current[key] = y;
+  }, []);
 
   // Hero, highlights, and ticker derived data (respecting visible Home categories)
   const visibleHomeKeySet = useMemo(

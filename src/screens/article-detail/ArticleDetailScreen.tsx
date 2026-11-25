@@ -51,7 +51,7 @@ export function ArticleDetailScreen({ route, navigation }: Props) {
         onMomentumScrollEnd={vm.onMomentumScrollEnd}
         windowSize={3}
         maxToRenderPerBatch={1}
-        initialNumToRender={Math.max(vm.initialIndex + 1, 2)}
+        initialNumToRender={1}
         removeClippedSubviews={Platform.OS === 'android'}
         renderItem={({ item, index }) => (
           <View style={{ width: vm.screenWidth, height: '100%' }}>

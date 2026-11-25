@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -40,7 +40,7 @@ interface Props {
   onPressArticle: (article: NewsArticle) => void;
 }
 
-export function FlashDispatchTicker({ articles, onPressArticle }: Props) {
+export const FlashDispatchTicker = memo(function FlashDispatchTicker({ articles, onPressArticle }: Props) {
   const { colors, scale, isDark, resolvedLanguage } = useNews();
   const [currentIndex, setCurrentIndex] = useState(0);
 
@@ -55,7 +55,7 @@ export function FlashDispatchTicker({ articles, onPressArticle }: Props) {
   const containerWidthRef = useRef(0);
   const contentWidthRef = useRef(0);
 
-  const validArticles = articles.filter((a) => a && a.title);
+  const validArticles = useMemo(() => articles.filter((a) => a && a.title), [articles]);
 
   // Live Breathing Pulse Animation on the FLASH badge
   useEffect(() => {
@@ -265,6 +265,7 @@ export function FlashDispatchTicker({ articles, onPressArticle }: Props) {
                   source={{ uri: thumbUri }}
                   style={styles.thumbImage}
                   resizeMode="cover"
+                  fadeDuration={0}
                 />
               ) : (
                 <MaterialCommunityIcons
@@ -391,7 +392,7 @@ export function FlashDispatchTicker({ articles, onPressArticle }: Props) {
       </View>
     </Animated.View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   container: {

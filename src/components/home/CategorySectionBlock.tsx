@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import {
   Dimensions,
   Image,
@@ -40,7 +40,7 @@ interface Props {
   onViewAll: (groupKey: string) => void;
 }
 
-export function CategorySectionBlock({
+export const CategorySectionBlock = memo(function CategorySectionBlock({
   group,
   articles,
   layoutMode = 'hybrid',
@@ -106,6 +106,7 @@ export function CategorySectionBlock({
         source={{ uri: imgUri }}
         style={style}
         resizeMode="cover"
+        fadeDuration={0}
         onError={() => handleImageError(article.id)}
       />
     );
@@ -875,7 +876,7 @@ export function CategorySectionBlock({
       </Modal>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   container: {

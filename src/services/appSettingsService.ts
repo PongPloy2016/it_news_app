@@ -18,7 +18,7 @@ export const DEFAULT_REMOTE_SETTINGS: RemoteAppSettings = {
   admob_banner_id_android: 'ca-app-pub-4252101594093237/5342640132',
   admob_interstitial_id_android: 'ca-app-pub-4252101594093237/7473979454',
   min_supported_version: '1.0.4',
-  latest_version: '1.0.6',
+  latest_version: '1.0.8',
   force_update_title: 'มีเวอร์ชันใหม่พร้อมใช้งาน',
   force_update_message: 'กรุณาอัปเดตเป็นเวอร์ชันล่าสุดเพื่อการใช้งานที่ราบรื่นและปลอดภัย',
   is_maintenance: false,

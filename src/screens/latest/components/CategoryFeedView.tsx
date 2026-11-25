@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -54,7 +55,10 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
     newArticlesCount,
     bookmarks,
     isRefreshing,
+    isSectionsLoading,
     isWaitingForLoading,
+    loadProgress,
+    loadingStageText,
     hasFetchError,
     lastRefreshNewCount,
     lastUpdated,
@@ -76,31 +80,50 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
   } = vm;
 
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [showReadyPill, setShowReadyPill] = useState(false);
+  const wasBusyRef = useRef(false);
   const groupColor = activeGroup?.color ?? colors.primary;
   const isEn = resolvedLanguage === 'en';
 
-  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const y = e.nativeEvent.contentOffset.y;
-    if (y > 520 && !showScrollTop) {
-      setShowScrollTop(true);
-    } else if (y <= 520 && showScrollTop) {
-      setShowScrollTop(false);
+  useEffect(() => {
+    const isBusy = isRefreshing || isWaitingForLoading || isSectionsLoading;
+    if (isBusy) {
+      wasBusyRef.current = true;
+      setShowReadyPill(false);
+      return;
     }
-  };
+    if (wasBusyRef.current && filteredArticles.length > 0) {
+      wasBusyRef.current = false;
+      setShowReadyPill(true);
+      const timer = setTimeout(() => setShowReadyPill(false), 2400);
+      return () => clearTimeout(timer);
+    }
+  }, [isRefreshing, isWaitingForLoading, isSectionsLoading, filteredArticles.length]);
 
-  // Waiting for loading state (Skeleton)
-  if (isWaitingForLoading) {
+  const handleScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const y = e.nativeEvent.contentOffset.y;
+    setShowScrollTop((prev) => {
+      const next = y > 520;
+      return prev === next ? prev : next;
+    });
+  }, []);
+
+  // Shimmer Loading Gate: show Shimmer Wait list during initial load AND refresh until all feeds are ready
+  if (isWaitingForLoading || isRefreshing || isSectionsLoading) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.background }}>
-        <TopProgressBar progress={0.65} visible={true} color={groupColor} />
+        <TopProgressBar progress={loadProgress || 0.65} visible={true} color={groupColor} />
         <CategoryTabBar vm={vm} sticky />
         <View style={styles.topTabsWrap}>
           <SourceTabBar vm={vm} />
         </View>
         <View style={styles.progressCardWrap}>
           <HomeLoadingProgressCard
-            progress={0.65}
-            statusText={`กำลังโหลดข่าว${selectedFeed?.label ? ` ${selectedFeed.label}` : ''}...`}
+            progress={loadProgress || 0.65}
+            statusText={
+              loadingStageText ||
+              `กำลังโหลดข่าว${selectedFeed?.label ? ` ${selectedFeed.label}` : ''}...`
+            }
             color={groupColor}
           />
         </View>
@@ -135,7 +158,13 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
       <FlatList
         ref={vm.flatListRef}
         onScroll={handleScroll}
-        scrollEventThrottle={32}
+        scrollEventThrottle={64}
+        overScrollMode="never"
+        initialNumToRender={4}
+        maxToRenderPerBatch={3}
+        updateCellsBatchingPeriod={50}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
         key={settings.cardLayout === 'grid' ? 'grid-latest-2cols' : 'list-latest-1col'}
         numColumns={settings.cardLayout === 'grid' ? 2 : 1}
         columnWrapperStyle={settings.cardLayout === 'grid' ? styles.gridColumnWrap : undefined}
@@ -175,6 +204,23 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
               label={`กำลังอัปเดตข่าว${activeGroup?.label || ''}...`}
               color={groupColor}
             />
+
+            {showReadyPill && !isRefreshing && (
+              <View
+                style={[
+                  styles.readyBanner,
+                  {
+                    backgroundColor: withAlpha('#10B981', 0.12),
+                    borderColor: withAlpha('#10B981', 0.35),
+                  },
+                ]}
+              >
+                <MaterialCommunityIcons name="check-circle" size={16 * scale} color="#10B981" />
+                <Text style={[styles.readyBannerText, { color: colors.text, fontSize: 12 * scale }]}>
+                  {isEn ? 'Ready to read • Tap any story' : 'พร้อมอ่านแล้ว • แตะข่าวเพื่อเปิดอ่านได้เลย'}
+                </Text>
+              </View>
+            )}
 
             {/* When viewing "ทั้งหมด (All)" of this category, render the Editorial layout */}
             {isAggregateFeed && (
@@ -452,6 +498,20 @@ const styles = StyleSheet.create({
   },
   inFeedAdCard: {
     marginVertical: 10,
+  },
+  readyBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginBottom: 10,
+  },
+  readyBannerText: {
+    fontWeight: '700',
   },
   list: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 96 },
   headerSection: { marginBottom: 6 },

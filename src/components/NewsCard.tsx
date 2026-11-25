@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import {
   Image,
   Pressable,
@@ -22,7 +22,7 @@ interface Props {
   layout?: CardLayoutOption;
 }
 
-export function NewsCard({
+export const NewsCard = memo(function NewsCard({
   article,
   isBookmarked,
   onPress,
@@ -69,6 +69,7 @@ export function NewsCard({
               source={{ uri: displayImageUrl }}
               style={styles.gridImage}
               resizeMode="cover"
+              fadeDuration={0}
               onError={() => setImageError(true)}
             />
             {isFresh ? (
@@ -258,6 +259,7 @@ export function NewsCard({
               source={{ uri: displayImageUrl }}
               style={styles.compactImage}
               resizeMode="cover"
+              fadeDuration={0}
               onError={() => setImageError(true)}
             />
           </View>
@@ -288,6 +290,7 @@ export function NewsCard({
             source={{ uri: displayImageUrl }}
             style={styles.image}
             resizeMode="cover"
+            fadeDuration={0}
             onError={() => setImageError(true)}
           />
 
@@ -414,7 +417,7 @@ export function NewsCard({
       </View>
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   // --- Magazine (รูป 2) Styles ---

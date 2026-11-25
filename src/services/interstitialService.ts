@@ -6,11 +6,35 @@ let interstitialAd: InterstitialAd | null = null;
 let isLoaded = false;
 let isLoading = false;
 let unsubscribeLoaded: (() => void) | null = null;
+let unsubscribeOpened: (() => void) | null = null;
 let unsubscribeClosed: (() => void) | null = null;
 let unsubscribeError: (() => void) | null = null;
 let pendingNavigate: (() => void) | null = null;
 let articleClickCount = 0;
 let lastAdShownTimestamp = 0;
+let isTransitioning = false;
+
+export interface InterstitialLoadingState {
+  visible: boolean;
+  message: string;
+}
+
+type LoadingListener = (state: InterstitialLoadingState) => void;
+const loadingListeners = new Set<LoadingListener>();
+let currentLoadingState: InterstitialLoadingState = { visible: false, message: '' };
+
+function setLoadingState(visible: boolean, message = ''): void {
+  currentLoadingState = { visible, message };
+  loadingListeners.forEach((listener) => listener(currentLoadingState));
+}
+
+export function subscribeInterstitialLoading(listener: LoadingListener): () => void {
+  loadingListeners.add(listener);
+  listener(currentLoadingState);
+  return () => {
+    loadingListeners.delete(listener);
+  };
+}
 
 function setupAdInstance(): void {
   const remote = getCurrentRemoteSettings();
@@ -22,6 +46,10 @@ function setupAdInstance(): void {
   if (unsubscribeLoaded) {
     unsubscribeLoaded();
     unsubscribeLoaded = null;
+  }
+  if (unsubscribeOpened) {
+    unsubscribeOpened();
+    unsubscribeOpened = null;
   }
   if (unsubscribeClosed) {
     unsubscribeClosed();
@@ -56,6 +84,11 @@ function setupAdInstance(): void {
       }
     });
 
+    unsubscribeOpened = interstitialAd.addAdEventListener(AdEventType.OPENED, () => {
+      // Ad is now visible fullscreen; hide pre-ad loading overlay
+      setLoadingState(false);
+    });
+
     unsubscribeClosed = interstitialAd.addAdEventListener(AdEventType.CLOSED, () => {
       isLoaded = false;
       isLoading = false;
@@ -63,11 +96,14 @@ function setupAdInstance(): void {
         console.log('[AdMob Interstitial] Ad closed by user');
       }
 
-      // Trigger pending navigation callback
+      // Trigger pending navigation callback immediately
       if (pendingNavigate) {
         const fn = pendingNavigate;
         pendingNavigate = null;
         fn();
+      } else {
+        setLoadingState(false);
+        isTransitioning = false;
       }
 
       // Preload next interstitial ad instance
@@ -89,6 +125,9 @@ function setupAdInstance(): void {
         const fn = pendingNavigate;
         pendingNavigate = null;
         fn();
+      } else {
+        setLoadingState(false);
+        isTransitioning = false;
       }
 
       // Retry loading: if HTTP 403 or unit is propagating on Google servers (Publisher data not found / no-fill),
@@ -146,17 +185,31 @@ export function initInterstitialAd(): void {
 }
 
 /**
- * Shows the interstitial ad if ready, then navigates to the article detail screen.
- * If the ad is not ready, navigation happens immediately without delaying the user.
+ * Shows a loading indicator immediately on tap, displays the interstitial ad if ready,
+ * and invokes the navigation callback once the ad closes (or immediately if no ad is shown).
  *
  * @param onNavigate The navigation function to execute when ad closes or if ad is unavailable
  */
 export async function showInterstitialAndNavigate(onNavigate: () => void): Promise<void> {
+  if (isTransitioning) return;
+  isTransitioning = true;
+
+  const navigateImmediately = () => {
+    try {
+      onNavigate();
+    } finally {
+      setLoadingState(false);
+      setTimeout(() => {
+        isTransitioning = false;
+      }, 200);
+    }
+  };
+
   const remote = getCurrentRemoteSettings();
 
   // If ads are disabled globally or interstitial ads are off in Supabase
   if (!remote.ads_enabled || !remote.interstitial_ads_enabled) {
-    onNavigate();
+    navigateImmediately();
     return;
   }
 
@@ -168,12 +221,13 @@ export async function showInterstitialAndNavigate(onNavigate: () => void): Promi
 
   // Only trigger if click interval matches and minimum time delay has passed
   if (articleClickCount % intervalClicks !== 0 || timeSinceLastAd < minDelaySec) {
-    onNavigate();
+    navigateImmediately();
     return;
   }
 
   if (isLoaded && interstitialAd) {
     lastAdShownTimestamp = now;
+    setLoadingState(true, 'กำลังเตรียมโฆษณา...');
     let safetyTimer: ReturnType<typeof setTimeout> | null = null;
 
     pendingNavigate = () => {
@@ -181,7 +235,7 @@ export async function showInterstitialAndNavigate(onNavigate: () => void): Promi
         clearTimeout(safetyTimer);
         safetyTimer = null;
       }
-      onNavigate();
+      navigateImmediately();
     };
 
     // Safety timeout: If the ad freezes or CLOSED does not fire within 7 seconds, force navigate
@@ -207,15 +261,15 @@ export async function showInterstitialAndNavigate(onNavigate: () => void): Promi
         safetyTimer = null;
       }
       pendingNavigate = null;
-      onNavigate();
+      navigateImmediately();
 
       // Reset and reload
       setupAdInstance();
       loadInterstitialAd();
     }
   } else {
-    // Ad not loaded yet - navigate immediately so user experience remains fast
-    onNavigate();
+    // Ad not loaded yet - navigate immediately without any delay
+    navigateImmediately();
     loadInterstitialAd();
   }
 }

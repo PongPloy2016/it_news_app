@@ -74,7 +74,7 @@ export interface LatestViewModel {
   highlightArticles: NewsArticle[];
   tickerArticles: NewsArticle[];
   totalAllArticlesCount: number;
-  homeScrollRef: React.RefObject<ScrollView | null>;
+  homeScrollRef: React.RefObject<FlatList<any> | null>;
   flatListRef: React.RefObject<FlatList<NewsArticle> | null>;
 
   // Loading & Error States
