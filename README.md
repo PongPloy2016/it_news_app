@@ -2,6 +2,19 @@
 
 แอปพลิเคชันอ่านข่าวไอทีและเทคโนโลยี รองรับทั้งข่าวไทยและข่าวไอทีต่างประเทศ ดีไซน์พรีเมียม สไตล์ญี่ปุ่น (Japanese ITmedia / SmartNews Style) พร้อมระบบแยกแยะข่าวเก่า-ใหม่ และโหมดอ่านสรุปข่าวด้วย AI
 
+
+<img width="803" height="1677" alt="Screenshot_20261115_002026" src="https://github.com/user-attachments/assets/f881e782-b301-405b-b2fa-d293a2191c2c" />
+<img width="803" height="1677" alt="Screenshot_20261115_002014" src="https://github.com/user-attachments/assets/60c56235-c11c-4d77-b39f-af2b62a2ead9" />
+<img width="803" height="1677" alt="Screenshot_20261115_001949" src="https://github.com/user-attachments/assets/99a2911f-d78f-452f-9f2b-fd15547cfafe" />
+<img width="803" height="1677" alt="Screenshot_20261115_001936" src="https://github.com/user-attachments/assets/7ac94cf1-ffa3-43d1-800c-dc98a4ab99db" />
+<img width="803" height="1677" alt="Screenshot_20261115_001922" src="https://github.com/user-attachments/assets/83253381-42a8-41e6-a0bf-fc022cf839e0" />
+<img width="803" height="1677" alt="Screenshot_20261115_001903" src="https://github.com/user-attachments/assets/3735a8a5-8eeb-4c79-8c47-798ccfcd7d75" />
+<img width="803" height="1677" alt="Screenshot_20261115_001845" src="https://github.com/user-attachments/assets/6bee4f83-e6c9-48d8-8b31-1ff1077c0bfe" />
+<img width="803" height="1677" alt="Screenshot_20261115_001815" src="https://github.com/user-attachments/assets/91e3fc53-3a7b-4d45-bd69-8d0d963f96bc" />
+<img width="803" height="1677" alt="Screenshot_20261115_001748" src="https://github.com/user-attachments/assets/6f52f107-4f3f-438c-91cd-563fd1e8b7f1" />
+<img width="803" height="1677" alt="Screenshot_20261115_001605" src="https://github.com/user-attachments/assets/6a438624-8fe7-4453-8fd0-a75e96169722" />
+
+
 ---
 
 ## 🌟 ฟีเจอร์เด่น (Key Features)
