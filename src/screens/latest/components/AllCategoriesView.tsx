@@ -328,7 +328,7 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
   // Shimmer Loading Gate: wait until ALL category sections finish loading or refreshing before allowing clicks
   if (isSectionsLoading || isRefreshing) {
     return (
-      <View style={[styles.screenContainer, { backgroundColor: colors.background }]}>
+      <View style={[styles.screenContainer, { backgroundColor: 'transparent' }]}>
         <TopProgressBar progress={loadProgress} visible={true} color={colors.primary} />
         <CategoryTabBar vm={vm} sticky />
         <ScrollView
@@ -353,7 +353,7 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
   }
 
   return (
-    <View style={[styles.screenContainer, { backgroundColor: colors.background }]}>
+    <View style={[styles.screenContainer, { backgroundColor: 'transparent' }]}>
       <TopProgressBar progress={loadProgress} visible={isRefreshing} color={colors.primary} />
 
       {/* Sticky Top Category Tab Bar */}

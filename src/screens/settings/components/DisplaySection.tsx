@@ -39,6 +39,18 @@ export function DisplaySection({ vm }: DisplaySectionProps) {
     { key: 'sunset', title: t.theme_sunset, accent: '#F43F5E' },
   ];
 
+  const THEME_PREVIEW_BG: Record<string, [string, string]> = {
+    system: [isDark ? '#111318' : '#F7F8FC', isDark ? '#1A1C22' : '#FFFFFF'],
+    light: ['#F7F8FC', '#FFFFFF'],
+    dark: ['#111318', '#1A1C22'],
+    midnight: ['#000000', '#0B0D13'],
+    sepia: ['#FAF4E8', '#FFFDF9'],
+    tech: ['#070D19', '#0F172A'],
+    forest: ['#061712', '#0B231B'],
+    purple: ['#0D081E', '#160E30'],
+    sunset: ['#160910', '#240F1B'],
+  };
+
   const activeThemeOption =
     themeOptions.find((opt) => opt.key === settings.themeMode) || themeOptions[0];
 
@@ -339,20 +351,12 @@ export function DisplaySection({ vm }: DisplaySectionProps) {
             />
           </Pressable>
 
-          {/* Dropdown Options List */}
+          {/* Visual 2-Column Theme Swatch Grid */}
           {isThemeDropdownOpen && (
-            <View
-              style={[
-                styles.themeDropdownMenu,
-                {
-                  backgroundColor: isDark ? '#181C26' : '#FFFFFF',
-                  borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : colors.border,
-                },
-              ]}
-            >
-              {themeOptions.map((themeItem, index) => {
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+              {themeOptions.map((themeItem) => {
                 const isSelected = settings.themeMode === themeItem.key;
-                const isLast = index === themeOptions.length - 1;
+                const [bgHex, surfaceHex] = THEME_PREVIEW_BG[themeItem.key] || ['#111318', '#1A1C22'];
 
                 return (
                   <Pressable
@@ -361,65 +365,72 @@ export function DisplaySection({ vm }: DisplaySectionProps) {
                       setThemeMode(themeItem.key);
                       closeThemeDropdown();
                     }}
-                    style={({ pressed }) => [
-                      styles.themeDropdownItem,
-                      isSelected && {
-                        backgroundColor: isDark
-                          ? 'rgba(255, 255, 255, 0.06)'
-                          : 'rgba(0, 0, 0, 0.04)',
-                      },
-                      !isLast && [
-                        styles.themeDropdownItemBorder,
-                        {
-                          borderBottomColor: isDark
-                            ? 'rgba(255, 255, 255, 0.05)'
-                            : 'rgba(0, 0, 0, 0.06)',
-                        },
-                      ],
-                      { opacity: pressed ? 0.7 : 1 },
-                    ]}
+                    style={({ pressed }) => ({
+                      width: '48.5%',
+                      borderRadius: 12,
+                      borderWidth: isSelected ? 1.8 : 1,
+                      borderColor: isSelected ? themeItem.accent : colors.border,
+                      backgroundColor: isSelected
+                        ? isDark
+                          ? 'rgba(255,255,255,0.06)'
+                          : 'rgba(0,0,0,0.03)'
+                        : colors.surfaceVariant,
+                      padding: 8,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 8,
+                      opacity: pressed ? 0.78 : 1,
+                    })}
                   >
-                    <View style={styles.themeItemLeft}>
+                    <View
+                      style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: 8,
+                        backgroundColor: bgHex,
+                        borderWidth: 1,
+                        borderColor: 'rgba(148,163,184,0.28)',
+                        padding: 3,
+                        justifyContent: 'space-between',
+                        overflow: 'hidden',
+                      }}
+                    >
                       <View
-                        style={[
-                          styles.themeColorDot,
-                          {
-                            backgroundColor: themeItem.accent,
-                            borderColor: isDark
-                              ? 'rgba(255, 255, 255, 0.2)'
-                              : 'rgba(0, 0, 0, 0.12)',
-                          },
-                        ]}
-                      >
-                        {themeItem.key === 'system' && (
-                          <MaterialCommunityIcons
-                            name="theme-light-dark"
-                            size={12}
-                            color="#FFFFFF"
-                          />
-                        )}
-                      </View>
-                      <Text
-                        style={[
-                          styles.themeOptionTitle,
-                          {
-                            color: isSelected ? colors.primary : colors.text,
-                            fontWeight: isSelected ? '700' : '500',
-                            fontSize: 14 * scale,
-                          },
-                        ]}
-                      >
-                        {themeItem.title}
-                      </Text>
+                        style={{
+                          height: 8,
+                          borderRadius: 3,
+                          backgroundColor: surfaceHex,
+                        }}
+                      />
+                      <View
+                        style={{
+                          height: 6,
+                          width: '72%',
+                          borderRadius: 3,
+                          backgroundColor: themeItem.accent,
+                        }}
+                      />
                     </View>
 
-                    {isSelected ? (
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        flex: 1,
+                        color: isSelected ? colors.primary : colors.text,
+                        fontWeight: isSelected ? '800' : '600',
+                        fontSize: 12.5 * scale,
+                      }}
+                    >
+                      {themeItem.title}
+                    </Text>
+
+                    {isSelected && (
                       <MaterialCommunityIcons
-                        name="check"
-                        size={19}
-                        color={colors.primary}
+                        name="check-circle"
+                        size={16}
+                        color={themeItem.accent}
                       />
-                    ) : null}
+                    )}
                   </Pressable>
                 );
               })}

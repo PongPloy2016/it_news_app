@@ -932,14 +932,16 @@ function CustomBottomTabBar({ state, descriptors, navigation }: BottomTabBarProp
                   onPress={handleCenterPress}
                   onPressIn={handleCenterPressIn}
                   onPressOut={handleCenterPressOut}
-                  style={styles.floatingMenuButton}
+                  style={[styles.floatingMenuButton, { shadowColor: colors.primary }]}
                   accessibilityLabel="เปิดเมนูหมวดหมู่ข่าวทั้งหมด"
                 >
                   <LinearGradient
-                    colors={['#0EA5E9', '#0284C7']}
+                    colors={[colors.primary, colors.accent]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
                     style={[
                       styles.floatingMenuGradient,
-                      { borderColor: isDark ? '#0F172A' : '#FFFFFF' },
+                      { borderColor: colors.surface },
                     ]}
                   >
                     <MaterialCommunityIcons name="view-grid" size={25 * scale} color="#FFFFFF" />
@@ -1170,7 +1172,7 @@ function BrandHeaderTitle() {
           style={[
             styles.brandHeaderTitleText,
             {
-              fontSize: 13.5 * scale,
+              fontSize: 15 * scale,
               fontFamily: typography.fontFamily,
             },
           ]}
@@ -1351,6 +1353,7 @@ function MainTabs() {
 
 function MainDrawer() {
   const { colors, scale, t, isDark } = useNews();
+  const insets = useSafeAreaInsets();
   const screenWidth = Dimensions.get('window').width;
   const drawerWidth = Math.min(320, Math.round(screenWidth * 0.80));
 
@@ -1360,9 +1363,10 @@ function MainDrawer() {
       screenOptions={({ navigation }) => ({
         headerShown: true,
         headerTitleAlign: 'center',
+        headerStatusBarHeight: insets.top,
         headerStyle: {
           backgroundColor: colors.surface,
-          height: Platform.OS === 'ios' ? 70 : 66,
+          height: (Platform.OS === 'ios' ? 56 : 58) + insets.top,
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: withAlpha(colors.border, isDark ? 0.35 : 0.55),
           elevation: 2.5,
@@ -1935,18 +1939,18 @@ const styles = StyleSheet.create({
   brandHeaderContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 1,
+    gap: 2.5,
   },
   brandTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4.5,
+    gap: 5.5,
   },
   brandAppLogo: {
-    width: 15,
-    height: 15,
-    borderRadius: 3.5,
+    width: 18,
+    height: 18,
+    borderRadius: 5,
     borderWidth: 0.7,
     borderColor: 'rgba(255, 255, 255, 0.25)',
     shadowColor: '#2F6FED',
@@ -1962,12 +1966,12 @@ const styles = StyleSheet.create({
   brandMarqueeBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 6,
-    paddingVertical: 0.5,
-    height: 14.5,
-    borderRadius: 7.25,
+    paddingHorizontal: 7,
+    paddingVertical: 1,
+    height: 16,
+    borderRadius: 8,
     borderWidth: 0.7,
-    maxWidth: 245,
+    maxWidth: 256,
   },
   brandLiveDot: {
     width: 3,
@@ -1976,8 +1980,8 @@ const styles = StyleSheet.create({
     marginRight: 4,
   },
   marqueeViewport: {
-    width: 220,
-    height: 13.5,
+    width: 232,
+    height: 14.5,
     justifyContent: 'center',
     overflow: 'hidden',
   },

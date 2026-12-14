@@ -10,7 +10,12 @@ import {
 import { useNews } from '../store/NewsContext';
 import { typography } from '../theme';
 import { CardLayoutOption, NewsArticle } from '../types';
-import { formatDateWithRelative, formatRelative, sanitizeImageUrl } from '../utils/content';
+import {
+  formatDateWithRelative,
+  formatRelative,
+  getSourceDisplayInfo,
+  sanitizeImageUrl,
+} from '../utils/content';
 import { getDiverseArticleImage } from '../utils/articleVisuals';
 
 interface Props {
@@ -32,6 +37,8 @@ export const NewsCard = memo(function NewsCard({
   const { colors, scale, settings, isArticleNew, isArticleFresh, isArticleRead } =
     useNews();
   const [imageError, setImageError] = useState(false);
+  const [logoError, setLogoError] = useState(false);
+  const sourceInfo = getSourceDisplayInfo(article.link, article.author);
   const rawImageUrl = sanitizeImageUrl(article.imageUrl);
   const fallbackImageUrl = !settings.dataSaverEnabled ? getDiverseArticleImage(article) : undefined;
   const displayImageUrl = !settings.dataSaverEnabled && !imageError ? (rawImageUrl || fallbackImageUrl) : undefined;
@@ -120,14 +127,23 @@ export const NewsCard = memo(function NewsCard({
 
           <View style={styles.gridMetaRow}>
             <View style={styles.gridMetaTextWrap}>
-              {article.author ? (
+              <View style={styles.cardSourceRow}>
+                {sourceInfo.logoUrl && !logoError && !settings.dataSaverEnabled ? (
+                  <Image
+                    source={{ uri: sourceInfo.logoUrl }}
+                    style={styles.cardSourceLogoSm}
+                    resizeMode="contain"
+                    fadeDuration={0}
+                    onError={() => setLogoError(true)}
+                  />
+                ) : null}
                 <Text
                   numberOfLines={1}
-                  style={[styles.gridAuthor, { color: colors.primary, fontSize: 10.5 * scale }]}
+                  style={[styles.gridAuthor, { color: colors.primary, fontSize: 10.5 * scale, flexShrink: 1 }]}
                 >
-                  {article.author.split('·')[0].trim()}
+                  {sourceInfo.sourceName}
                 </Text>
-              ) : null}
+              </View>
               {article.publishedMillis ? (
                 <Text
                   numberOfLines={1}
@@ -217,20 +233,30 @@ export const NewsCard = memo(function NewsCard({
                 </View>
               )}
 
-              {article.author ? (
+              <View style={styles.cardSourceRow}>
+                {sourceInfo.logoUrl && !logoError && !settings.dataSaverEnabled ? (
+                  <Image
+                    source={{ uri: sourceInfo.logoUrl }}
+                    style={styles.cardSourceLogoSm}
+                    resizeMode="contain"
+                    fadeDuration={0}
+                    onError={() => setLogoError(true)}
+                  />
+                ) : null}
                 <Text
                   numberOfLines={1}
                   style={[styles.compactAuthor, { color: colors.primary, fontSize: 11.5 * scale }]}
                 >
-                  {article.author}
+                  {sourceInfo.sourceName}
+                  {sourceInfo.authorName ? ` · ${sourceInfo.authorName}` : ''}
                 </Text>
-              ) : null}
+              </View>
               {article.publishedMillis ? (
                 <Text
                   numberOfLines={1}
                   style={[styles.compactDate, { color: colors.muted, fontSize: 11 * scale }]}
                 >
-                  {article.author ? ' · ' : ''}
+                  {' · '}
                   {formatDateWithRelative(article.publishedMillis, { shortYear: true })}
                 </Text>
               ) : null}
@@ -380,14 +406,24 @@ export const NewsCard = memo(function NewsCard({
               </View>
             )}
 
-            {article.author ? (
+            <View style={styles.cardSourceRow}>
+              {sourceInfo.logoUrl && !logoError && !settings.dataSaverEnabled ? (
+                <Image
+                  source={{ uri: sourceInfo.logoUrl }}
+                  style={styles.cardSourceLogo}
+                  resizeMode="contain"
+                  fadeDuration={0}
+                  onError={() => setLogoError(true)}
+                />
+              ) : null}
               <Text numberOfLines={1} style={[styles.author, { color: colors.primary, fontSize: 11.5 * scale }]}>
-                {article.author}
+                {sourceInfo.sourceName}
+                {sourceInfo.authorName ? ` · ${sourceInfo.authorName}` : ''}
               </Text>
-            ) : null}
+            </View>
             {article.publishedMillis ? (
               <Text numberOfLines={1} style={[styles.date, { color: colors.muted, fontSize: 11.5 * scale }]}>
-                {article.author ? ' · ' : ''}
+                {' · '}
                 {formatDateWithRelative(article.publishedMillis, { shortYear: true })}
               </Text>
             ) : null}
@@ -515,6 +551,24 @@ const styles = StyleSheet.create({
   },
   author: {
     fontWeight: '700',
+  },
+  cardSourceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flexShrink: 1,
+  },
+  cardSourceLogo: {
+    width: 15,
+    height: 15,
+    borderRadius: 4,
+    backgroundColor: '#FFFFFF',
+  },
+  cardSourceLogoSm: {
+    width: 13,
+    height: 13,
+    borderRadius: 3.5,
+    backgroundColor: '#FFFFFF',
   },
   date: {
     fontWeight: '500',

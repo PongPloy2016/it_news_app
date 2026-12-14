@@ -2,6 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AdBanner } from '../../components/AdBanner';
+import { ThemeAmbientBackground } from '../../components/ThemeAmbientBackground';
 import { CategoryCardItem } from './components/CategoryCardItem';
 import { useCategoriesViewModel } from './useCategoriesViewModel';
 
@@ -25,6 +26,7 @@ export function CategoriesScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <ThemeAmbientBackground />
       {/* Search & Filter Input */}
       <View style={styles.searchContainer}>
         <View

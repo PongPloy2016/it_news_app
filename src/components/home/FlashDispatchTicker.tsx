@@ -5,9 +5,7 @@ import {
   Animated,
   Easing,
   Image,
-  LayoutChangeEvent,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -44,16 +42,12 @@ export const FlashDispatchTicker = memo(function FlashDispatchTicker({ articles,
   const { colors, scale, isDark, resolvedLanguage } = useNews();
   const [currentIndex, setCurrentIndex] = useState(0);
 
-  const scrollX = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(1)).current;
   const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
 
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const glowAnim = useRef(new Animated.Value(0.3)).current;
   const cardScale = useRef(new Animated.Value(1)).current;
-
-  const containerWidthRef = useRef(0);
-  const contentWidthRef = useRef(0);
 
   const validArticles = useMemo(() => articles.filter((a) => a && a.title), [articles]);
 
@@ -123,74 +117,37 @@ export const FlashDispatchTicker = memo(function FlashDispatchTicker({ articles,
     setCurrentIndex((prev) => (prev - 1 + validArticles.length) % validArticles.length);
   }, [validArticles.length]);
 
-  const startHeadlineCycle = useCallback(
-    (contentWidth: number, cWidth: number) => {
-      if (activeAnimRef.current) {
-        activeAnimRef.current.stop();
-        activeAnimRef.current = null;
-      }
-
-      if (validArticles.length === 0 || cWidth <= 0 || contentWidth <= 0) return;
-
-      // Start immediately visible at x=0 with crisp fade-in
-      scrollX.setValue(0);
-      fadeAnim.setValue(0.35);
-
-      const overflow = contentWidth - cWidth;
-      const scrollDistance = overflow > 8 ? overflow + 24 : 0;
-      const scrollDuration = scrollDistance > 0 ? Math.max(2200, (scrollDistance / 48) * 1000) : 0;
-
-      const sequence = Animated.sequence([
-        Animated.timing(fadeAnim, {
-          toValue: 1,
-          duration: 240,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        }),
-        Animated.delay(1200),
-        ...(scrollDistance > 0
-          ? [
-              Animated.timing(scrollX, {
-                toValue: -scrollDistance,
-                duration: scrollDuration,
-                easing: Easing.linear,
-                useNativeDriver: true,
-              }),
-              Animated.delay(750),
-            ]
-          : [Animated.delay(2400)]),
-      ]);
-
-      activeAnimRef.current = sequence;
-      sequence.start(({ finished }) => {
-        if (finished) {
-          goToNext();
-        }
-      });
-    },
-    [validArticles.length, scrollX, fadeAnim, goToNext],
-  );
-
   useEffect(() => {
     if (activeAnimRef.current) {
       activeAnimRef.current.stop();
       activeAnimRef.current = null;
     }
-    scrollX.setValue(0);
+    if (validArticles.length === 0) return;
 
-    const timer = setTimeout(() => {
-      if (contentWidthRef.current > 0 && containerWidthRef.current > 0) {
-        startHeadlineCycle(contentWidthRef.current, containerWidthRef.current);
+    fadeAnim.setValue(0.35);
+    const sequence = Animated.sequence([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 240,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.delay(3800),
+    ]);
+
+    activeAnimRef.current = sequence;
+    sequence.start(({ finished }) => {
+      if (finished) {
+        goToNext();
       }
-    }, 80);
+    });
 
     return () => {
-      clearTimeout(timer);
       if (activeAnimRef.current) {
         activeAnimRef.current.stop();
       }
     };
-  }, [currentIndex, startHeadlineCycle, scrollX]);
+  }, [currentIndex, validArticles.length, fadeAnim, goToNext]);
 
   if (validArticles.length === 0) return null;
 
@@ -206,81 +163,50 @@ export const FlashDispatchTicker = memo(function FlashDispatchTicker({ articles,
         style={[
           styles.container,
           {
-            backgroundColor: colors.surface,
+            backgroundColor: isDark
+              ? withAlpha('#EF4444', 0.08)
+              : withAlpha('#EF4444', 0.04),
             borderColor: withAlpha('#EF4444', isDark ? 0.34 : 0.22),
           },
         ]}
       >
-        {/* 1. Left Breaking Kicker Pill */}
-        <View style={styles.badgeWrap}>
-          <Animated.View
-            style={[
-              styles.pillGlow,
-              {
-                opacity: glowAnim,
-                transform: [{ scale: pulseAnim }],
-              },
-            ]}
-          />
-          <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
-            <LinearGradient
-              colors={['#EF4444', '#DC2626']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.pillBadge}
-            >
-              <MaterialCommunityIcons
-                name="lightning-bolt"
-                size={11 * scale}
-                color="#FFFFFF"
-                style={{ marginRight: 2 }}
+        {/* Top Micro Header: LIVE/ด่วน + Source + Counter/Prev/Next */}
+        <View style={styles.topHeaderRow}>
+          <View style={styles.topLeftGroup}>
+            <View style={styles.badgeWrap}>
+              <Animated.View
+                style={[
+                  styles.pillGlow,
+                  {
+                    opacity: glowAnim,
+                    transform: [{ scale: pulseAnim }],
+                  },
+                ]}
               />
-              <Text style={[styles.pillBadgeText, { fontSize: 9.5 * scale }]}>
-                {resolvedLanguage === 'en' ? 'LIVE' : 'ด่วน'}
-              </Text>
-            </LinearGradient>
-          </Animated.View>
-        </View>
-
-        {/* 2. Middle Headline Area */}
-        <Pressable
-          onPress={() => onPressArticle(currentArticle)}
-          onPressIn={handleCardPressIn}
-          onPressOut={handleCardPressOut}
-          style={styles.contentWrap}
-        >
-          <View style={styles.tickerRow}>
-            {/* Thumbnail */}
-            <View
-              style={[
-                styles.thumbWrap,
-                {
-                  backgroundColor: colors.surfaceVariant,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              {thumbUri ? (
-                <Image
-                  source={{ uri: thumbUri }}
-                  style={styles.thumbImage}
-                  resizeMode="cover"
-                  fadeDuration={0}
-                />
-              ) : (
-                <MaterialCommunityIcons
-                  name="newspaper-variant-outline"
-                  size={13 * scale}
-                  color={colors.primary}
-                />
-              )}
+              <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
+                <LinearGradient
+                  colors={['#EF4444', '#DC2626']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.pillBadge}
+                >
+                  <MaterialCommunityIcons
+                    name="lightning-bolt"
+                    size={11 * scale}
+                    color="#FFFFFF"
+                    style={{ marginRight: 2 }}
+                  />
+                  <Text style={[styles.pillBadgeText, { fontSize: 9.5 * scale }]}>
+                    {resolvedLanguage === 'en' ? 'LIVE' : 'ด่วน'}
+                  </Text>
+                </LinearGradient>
+              </Animated.View>
             </View>
 
-            {/* Source Kicker */}
             <View
               style={[
                 styles.categoryPill,
-                { backgroundColor: withAlpha(colors.primary, 0.1) },
+                { backgroundColor: withAlpha(colors.primary, 0.12) },
               ]}
             >
               <Text
@@ -293,102 +219,105 @@ export const FlashDispatchTicker = memo(function FlashDispatchTicker({ articles,
                 {sourceOrCategory}
               </Text>
             </View>
-
-            {/* Smooth Smart-Scrolling Window */}
-            <View
-              style={styles.textWindow}
-              onLayout={(e: LayoutChangeEvent) => {
-                const w = e.nativeEvent.layout.width;
-                if (w > 0) {
-                  containerWidthRef.current = w;
-                  if (contentWidthRef.current > 0) {
-                    startHeadlineCycle(contentWidthRef.current, w);
-                  }
-                }
-              }}
-            >
-              <ScrollView
-                horizontal
-                scrollEnabled={false}
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.scrollContentContainer}
-                pointerEvents="none"
-              >
-                <Animated.View
-                  style={[
-                    styles.marqueeTrack,
-                    {
-                      opacity: fadeAnim,
-                      transform: [{ translateX: scrollX }],
-                    },
-                  ]}
-                  onLayout={(e: LayoutChangeEvent) => {
-                    const w = e.nativeEvent.layout.width;
-                    if (w > 0) {
-                      contentWidthRef.current = w;
-                      if (containerWidthRef.current > 0) {
-                        startHeadlineCycle(w, containerWidthRef.current);
-                      }
-                    }
-                  }}
-                >
-                  <Text
-                    key={`flash-title-${currentArticle.id}-${safeIndex}`}
-                    numberOfLines={1}
-                    style={[
-                      styles.headlineText,
-                      { color: colors.text, fontSize: 12.5 * scale },
-                    ]}
-                  >
-                    {currentArticle.title}
-                  </Text>
-                </Animated.View>
-              </ScrollView>
-            </View>
           </View>
-        </Pressable>
 
-        {/* 3. Counter + Prev/Next Controls */}
-        <View style={styles.controlsWrap}>
-          <Text
+          <View style={styles.controlsWrap}>
+            <Text
+              style={[
+                styles.counterText,
+                { color: colors.muted, fontSize: 10 * scale },
+              ]}
+            >
+              {safeIndex + 1}/{validArticles.length}
+            </Text>
+            <Pressable
+              hitSlop={8}
+              onPress={() => {
+                activeAnimRef.current?.stop();
+                goToPrev();
+              }}
+              style={({ pressed }) => [
+                styles.ctrlBtn,
+                { backgroundColor: withAlpha(colors.text, pressed ? 0.14 : 0.06) },
+              ]}
+              accessibilityLabel="ข่าวด่วนก่อนหน้า"
+            >
+              <MaterialCommunityIcons
+                name="chevron-left"
+                size={15 * scale}
+                color={colors.text}
+              />
+            </Pressable>
+            <Pressable
+              hitSlop={8}
+              onPress={() => {
+                activeAnimRef.current?.stop();
+                goToNext();
+              }}
+              style={({ pressed }) => [
+                styles.ctrlBtn,
+                { backgroundColor: withAlpha(colors.text, pressed ? 0.14 : 0.06) },
+              ]}
+              accessibilityLabel="ข่าวด่วนถัดไป"
+            >
+              <MaterialCommunityIcons
+                name="chevron-right"
+                size={15 * scale}
+                color={colors.text}
+              />
+            </Pressable>
+          </View>
+        </View>
+
+        {/* Body Row: Thumbnail + Full Readable 2-Line Headline */}
+        <Pressable
+          onPress={() => onPressArticle(currentArticle)}
+          onPressIn={handleCardPressIn}
+          onPressOut={handleCardPressOut}
+          style={styles.bodyRow}
+        >
+          <View
             style={[
-              styles.counterText,
-              { color: colors.muted, fontSize: 9.5 * scale },
+              styles.thumbWrap,
+              {
+                backgroundColor: colors.surfaceVariant,
+                borderColor: colors.border,
+              },
             ]}
           >
-            {safeIndex + 1}/{validArticles.length}
-          </Text>
-          <Pressable
-            hitSlop={6}
-            onPress={() => {
-              activeAnimRef.current?.stop();
-              goToPrev();
-            }}
-            style={({ pressed }) => [styles.ctrlBtn, pressed && { opacity: 0.6 }]}
-            accessibilityLabel="ข่าวด่วนก่อนหน้า"
-          >
-            <MaterialCommunityIcons
-              name="chevron-left"
-              size={16 * scale}
-              color={colors.muted}
-            />
-          </Pressable>
-          <Pressable
-            hitSlop={6}
-            onPress={() => {
-              activeAnimRef.current?.stop();
-              goToNext();
-            }}
-            style={({ pressed }) => [styles.ctrlBtn, pressed && { opacity: 0.6 }]}
-            accessibilityLabel="ข่าวด่วนถัดไป"
-          >
-            <MaterialCommunityIcons
-              name="chevron-right"
-              size={16 * scale}
-              color={colors.muted}
-            />
-          </Pressable>
-        </View>
+            {thumbUri ? (
+              <Image
+                source={{ uri: thumbUri }}
+                style={styles.thumbImage}
+                resizeMode="cover"
+                fadeDuration={0}
+              />
+            ) : (
+              <MaterialCommunityIcons
+                name="newspaper-variant-outline"
+                size={15 * scale}
+                color={colors.primary}
+              />
+            )}
+          </View>
+
+          <Animated.View style={[styles.headlineWrap, { opacity: fadeAnim }]}>
+            <Text
+              key={`flash-title-${currentArticle.id}-${safeIndex}`}
+              numberOfLines={2}
+              style={[
+                styles.headlineText,
+                {
+                  color: colors.text,
+                  fontSize: 13 * scale,
+                  lineHeight: 18 * scale,
+                },
+              ]}
+            >
+              {currentArticle.title}
+            </Text>
+          </Animated.View>
+        </Pressable>
       </View>
     </Animated.View>
   );
@@ -396,22 +325,27 @@ export const FlashDispatchTicker = memo(function FlashDispatchTicker({ articles,
 
 const styles = StyleSheet.create({
   container: {
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 11,
+    marginBottom: 14,
+    gap: 8,
+  },
+  topHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 14,
-    borderWidth: 1,
-    paddingVertical: 7,
-    paddingHorizontal: 9,
-    marginBottom: 14,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 3,
-    elevation: 1,
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  topLeftGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    gap: 7,
   },
   badgeWrap: {
     position: 'relative',
-    marginRight: 7,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -428,7 +362,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 7.5,
-    paddingVertical: 3.5,
+    paddingVertical: 3,
     borderRadius: 7,
   },
   pillBadgeText: {
@@ -436,21 +370,40 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 0.4,
   },
-  contentWrap: {
-    flex: 1,
-    overflow: 'hidden',
-    paddingRight: 4,
+  categoryPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 6,
+    maxWidth: 145,
   },
-  tickerRow: {
+  categoryPillText: {
+    fontWeight: '800',
+  },
+  controlsWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    overflow: 'hidden',
+    gap: 4,
+  },
+  counterText: {
+    fontWeight: '700',
+    marginRight: 2,
+  },
+  ctrlBtn: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bodyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
   thumbWrap: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
+    width: 38,
+    height: 38,
+    borderRadius: 9,
     overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
     justifyContent: 'center',
@@ -461,43 +414,11 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  categoryPill: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 5,
-    maxWidth: 84,
-  },
-  categoryPillText: {
-    fontWeight: '800',
-  },
-  textWindow: {
+  headlineWrap: {
     flex: 1,
-    overflow: 'hidden',
-    justifyContent: 'center',
-  },
-  scrollContentContainer: {
-    alignItems: 'center',
-    flexDirection: 'row',
-  },
-  marqueeTrack: {
-    flexDirection: 'row',
-    alignItems: 'center',
   },
   headlineText: {
-    fontWeight: '600',
-    flexShrink: 0,
-    includeFontPadding: false,
-  },
-  controlsWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 1,
-  },
-  counterText: {
     fontWeight: '700',
-    marginRight: 2,
-  },
-  ctrlBtn: {
-    padding: 2,
+    includeFontPadding: false,
   },
 });

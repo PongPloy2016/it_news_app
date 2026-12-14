@@ -9,6 +9,7 @@ import { SkeletonFeed } from '../../components/SkeletonCard';
 import { CategoryDetailHeader } from './components/CategoryDetailHeader';
 import { CategoryHeroBanner } from './components/CategoryHeroBanner';
 import { CategorySourcesTabBar } from './components/CategorySourcesTabBar';
+import { ThemeAmbientBackground } from '../../components/ThemeAmbientBackground';
 import { useCategoryDetailViewModel } from './useCategoryDetailViewModel';
 
 export function CategoryDetailScreen() {
@@ -69,6 +70,7 @@ export function CategoryDetailScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background, paddingTop: insets.top }]}>
+      <ThemeAmbientBackground accentColor={visual.color} />
       <CategoryDetailHeader vm={vm} />
 
       {isLoading || isRefreshing ? (

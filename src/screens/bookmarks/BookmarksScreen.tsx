@@ -5,6 +5,7 @@ import { AdBanner } from '../../components/AdBanner';
 import { AdCard } from '../../components/AdCard';
 import { NewsCard } from '../../components/NewsCard';
 import { BookmarkListSkeleton } from '../../components/SkeletonCard';
+import { ThemeAmbientBackground } from '../../components/ThemeAmbientBackground';
 import { BookmarksEmptyView } from './components/BookmarksEmptyView';
 import { BookmarksSearchBar } from './components/BookmarksSearchBar';
 import { CloudSyncBanner } from './components/CloudSyncBanner';
@@ -52,6 +53,7 @@ export function BookmarksScreen() {
   if (isManualSyncing || (isSyncingBookmarks && !allArticles.length)) {
     return (
       <View style={[styles.screenContainer, { backgroundColor: colors.background }]}>
+        <ThemeAmbientBackground />
         <View style={styles.skeletonContainer}>
           {renderListHeader()}
           <BookmarkListSkeleton count={5} />
@@ -70,6 +72,7 @@ export function BookmarksScreen() {
   if (!allArticles.length && !isSyncingBookmarks) {
     return (
       <View style={[styles.screenContainer, { backgroundColor: colors.background }]}>
+        <ThemeAmbientBackground />
         <BookmarksEmptyView vm={vm} header={renderListHeader()} />
         <AdBanner
           style={[
@@ -83,6 +86,7 @@ export function BookmarksScreen() {
 
   return (
     <View style={[styles.screenContainer, { backgroundColor: colors.background }]}>
+      <ThemeAmbientBackground />
       <FlatList
         data={filteredArticles}
         keyExtractor={(item) => item.id}

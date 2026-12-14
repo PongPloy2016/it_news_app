@@ -21,6 +21,7 @@ import { EdgeInsets } from 'react-native-safe-area-context';
 import { AdBanner } from './AdBanner';
 import { AdCard } from './AdCard';
 import { AiReaderCard } from './AiReaderCard';
+import { AudioLangCode, AudioNewsPlayerBar, VoiceGender } from './AudioNewsPlayerBar';
 import { ArticleInlineImage } from './ArticleInlineImage';
 import { ArticleVideoPlayer } from './ArticleVideoPlayer';
 import { NewsCard } from './NewsCard';
@@ -72,6 +73,90 @@ function withAlpha(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+const KNOWN_PUBLISHER_NAMES: Array<[RegExp, string]> = [
+  [/blognone\.com/i, 'Blognone'],
+  [/droidsans\.com/i, 'DroidSans'],
+  [/brandinside\.asia/i, 'Brand Inside'],
+  [/marketingoops\.com/i, 'MarketingOops!'],
+  [/beartai\.com/i, 'beartai'],
+  [/thairath\.co\.th/i, 'ไทยรัฐออนไลน์'],
+  [/matichon\.co\.th/i, 'มติชนออนไลน์'],
+  [/khaosod\.co\.th/i, 'ข่าวสด'],
+  [/bangkokbiznews\.com/i, 'กรุงเทพธุรกิจ'],
+  [/prachachat\.net/i, 'ประชาชาติธุรกิจ'],
+  [/thaipost\.net/i, 'ไทยโพสต์'],
+  [/mgronline\.com/i, 'ผู้จัดการออนไลน์'],
+  [/sanook\.com/i, 'Sanook'],
+  [/kapook\.com/i, 'Kapook'],
+  [/thaipbs\.or\.th/i, 'Thai PBS'],
+  [/thestandard\.co/i, 'THE STANDARD'],
+  [/workpointtoday\.com/i, 'WorkpointTODAY'],
+  [/springnews\.co\.th/i, 'Spring News'],
+  [/pptvhd36\.com/i, 'PPTV HD 36'],
+  [/tnnthailand\.com/i, 'TNN Thailand'],
+  [/nationtv\.tv/i, 'Nation TV'],
+  [/nationthailand\.com/i, 'The Nation'],
+  [/themomentum\.co/i, 'The Momentum'],
+  [/bangkokpost\.com/i, 'Bangkok Post'],
+  [/techcrunch\.com/i, 'TechCrunch'],
+  [/theverge\.com/i, 'The Verge'],
+  [/arstechnica\.com/i, 'Ars Technica'],
+  [/wired\.com/i, 'WIRED'],
+  [/9to5mac\.com/i, '9to5Mac'],
+  [/9to5google\.com/i, '9to5Google'],
+  [/macrumors\.com/i, 'MacRumors'],
+  [/engadget\.com/i, 'Engadget'],
+];
+
+function getSourceDisplayInfo(url?: string, rawAuthor?: string, feedLabel?: string): {
+  sourceName: string;
+  domain?: string;
+  logoUrl?: string;
+  authorName?: string;
+} {
+  let domain: string | undefined;
+  if (url && /^https?:\/\//i.test(url)) {
+    try {
+      const host = new URL(url).hostname.replace(/^www\./i, '');
+      if (host && !host.includes('news.google.com')) {
+        domain = host;
+      }
+    } catch {
+      // Ignore URL parse error
+    }
+  }
+
+  let sourceName = '';
+  if (domain) {
+    for (const [pattern, label] of KNOWN_PUBLISHER_NAMES) {
+      if (pattern.test(domain)) {
+        sourceName = label;
+        break;
+      }
+    }
+    if (!sourceName) {
+      const base = domain.split('.')[0] || domain;
+      sourceName = base.charAt(0).toUpperCase() + base.slice(1);
+    }
+  }
+
+  const authorName = cleanAuthorName(rawAuthor);
+  if (!sourceName) {
+    sourceName = feedLabel || authorName || 'Thailand News';
+  }
+
+  const logoUrl = domain
+    ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`
+    : undefined;
+
+  return {
+    sourceName,
+    domain,
+    logoUrl,
+    authorName: authorName && authorName.toLowerCase() !== sourceName.toLowerCase() ? authorName : undefined,
+  };
+}
+
 function cleanAuthorName(rawAuthor?: string): string {
   if (!rawAuthor) return '';
   const name = rawAuthor.split('·')[0]?.trim() || '';
@@ -106,7 +191,11 @@ function renderLinkedText(
   const LINK_REGEX = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|((?:https?:\/\/|www\.)[^\s<>"'{}|\\^`]+)/gi;
 
   if (!LINK_REGEX.test(text)) {
-    return <Text style={baseStyle}>{text}</Text>;
+    return (
+      <Text selectable style={baseStyle}>
+        {text}
+      </Text>
+    );
   }
 
   LINK_REGEX.lastIndex = 0;
@@ -177,7 +266,11 @@ function renderLinkedText(
     elements.push(text.slice(lastIndex));
   }
 
-  return <Text style={baseStyle}>{elements}</Text>;
+  return (
+    <Text selectable style={baseStyle}>
+      {elements}
+    </Text>
+  );
 }
 
 function getBaseReactionCounts(id: string): Record<ReactionType, number> {
@@ -243,6 +336,8 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
   const [readerMode, setReaderMode] = useState<'ai' | 'full'>(isAiEnabled ? 'ai' : 'full');
   const [isVoicePlaying, setIsVoicePlaying] = useState(false);
   const [speechRate, setSpeechRate] = useState<SpeechRate>(0.9);
+  const [voiceLang, setVoiceLang] = useState<AudioLangCode>('th-TH');
+  const [voiceGender, setVoiceGender] = useState<VoiceGender>('M');
 
   // Stop speaking when no longer active
   useEffect(() => {
@@ -272,6 +367,8 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
   const [fullArticleData, setFullArticleData] = useState<FullArticleResult | null>(null);
   const [isLoadingFullContent, setIsLoadingFullContent] = useState(false);
   const [isHeavyReady, setIsHeavyReady] = useState(false);
+  const [showAllComments, setShowAllComments] = useState(false);
+  const [sourceLogoFailed, setSourceLogoFailed] = useState(false);
 
   // Defer heavy below-the-fold widgets (ads, related cards, AI summary) until transition completes
   useEffect(() => {
@@ -623,9 +720,17 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
 
   const bookmarked = Boolean(bookmarks[article.id]);
 
-  const handleToggleVoice = (newRate?: SpeechRate) => {
+  const handleToggleVoice = (
+    newRate?: SpeechRate,
+    overrideLang?: AudioLangCode,
+    overrideGender?: VoiceGender,
+  ) => {
     const rateToUse = newRate ?? speechRate;
-    if (isVoicePlaying && !newRate) {
+    const langToUse = overrideLang ?? voiceLang;
+    const genderToUse = overrideGender ?? voiceGender;
+    const pitchToUse = genderToUse === 'M' ? 0.88 : 1.12;
+
+    if (isVoicePlaying && !newRate && !overrideLang && !overrideGender) {
       stopSpeaking();
       setIsVoicePlaying(false);
     } else {
@@ -633,10 +738,12 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
       const textToRead =
         readerMode === 'full'
           ? `${article.title}. ${cleanNewsContent(activeContent)}`
-          : aiSummary?.speechScript || article.title;
+          : aiSummary?.speechScript || `${article.title}. ${cleanNewsContent(activeContent)}`;
 
       speakArticleText(textToRead, {
         rate: rateToUse,
+        language: langToUse,
+        pitch: pitchToUse,
         onDone: () => setIsVoicePlaying(false),
         onStopped: () => setIsVoicePlaying(false),
         onError: () => setIsVoicePlaying(false),
@@ -728,6 +835,23 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
     });
   }, [galleryImages, activeHeroIdx]);
 
+  const sourceInfo = useMemo(
+    () =>
+      getSourceDisplayInfo(
+        fullArticleData?.resolvedUrl || article?.link,
+        article?.author,
+        selectedFeed?.label,
+      ),
+    [fullArticleData?.resolvedUrl, article?.link, article?.author, selectedFeed?.label],
+  );
+
+  useEffect(() => {
+    setSourceLogoFailed(false);
+  }, [sourceInfo.logoUrl]);
+
+  const articleComments = fullArticleData?.comments ?? [];
+  const visibleComments = showAllComments ? articleComments : articleComments.slice(0, 3);
+
   return (
     <View style={styles.itemRoot}>
       {/* 1. Collapsible Sticky Header Bar (Only visible when scrolled past hero) */}
@@ -735,7 +859,8 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
         style={[
           styles.stickyHeader,
           {
-            paddingTop: insets.top + 4,
+            paddingTop: insets.top + 8,
+            paddingBottom: 6,
             backgroundColor: isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.96)',
             borderBottomColor: colors.border,
             opacity: stickyHeaderAnim,
@@ -997,46 +1122,129 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
               </View>
             )}
 
-            <Text
-              style={[
-                styles.heroTitle,
-                {
-                  fontSize: Math.min(23 * scale, 26),
-                  lineHeight: Math.min(23 * scale * 1.32, 34),
-                },
-              ]}
-            >
-              {article.title}
-            </Text>
+            {(() => {
+              const titleLen = (article.title || '').length;
+              const baseHeroSize = titleLen > 95 ? 17 : titleLen > 55 ? 18.5 : 21;
+              const heroFontSize = Math.min(baseHeroSize * scale, baseHeroSize + 2);
+              const heroLineHeight = Math.round(heroFontSize * 1.32);
+              return (
+                <Text
+                  selectable
+                  numberOfLines={4}
+                  ellipsizeMode="tail"
+                  style={[
+                    styles.heroTitle,
+                    {
+                      fontSize: heroFontSize,
+                      lineHeight: heroLineHeight,
+                    },
+                  ]}
+                >
+                  {article.title}
+                </Text>
+              );
+            })()}
 
-            <Text style={[styles.heroSubtitle, { fontSize: 13 * scale }]}>
+            <Text style={[styles.heroSubtitle, { fontSize: 12 * scale }]}>
               {articleCategory.label || selectedFeed?.label || 'ข่าวเด่น'} • {formatRelative(article.publishedMillis) || formatThaiDate(article.publishedMillis)}
             </Text>
           </View>
         </View>
 
-        {/* 2. Overlapping Content Sheet with Rounded Top Corners (Matches reference mockup) */}
+        {/* 2. Overlapping Content Sheet with Rounded Top Corners (Theme-Aware Ambient Backdrop) */}
         <View
           style={[
             styles.contentSheet,
             {
-              backgroundColor: isDark ? colors.background : '#FFFFFF',
+              backgroundColor: colors.background,
             },
           ]}
         >
-          {/* Publisher / Source Row with Verified Badge */}
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <LinearGradient
+              colors={[colors.surface, colors.background, colors.surface]}
+              locations={[0, 0.35, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+            <LinearGradient
+              colors={[
+                withAlpha(colors.primary, isDark ? 0.16 : 0.1),
+                withAlpha(colors.primary, isDark ? 0.04 : 0.02),
+                'transparent',
+              ]}
+              start={{ x: 0.9, y: 0 }}
+              end={{ x: 0.2, y: 0.7 }}
+              style={styles.detailOrbTopRight}
+            />
+            <LinearGradient
+              colors={[
+                withAlpha(colors.accent, isDark ? 0.12 : 0.07),
+                'transparent',
+              ]}
+              start={{ x: 0.1, y: 0.4 }}
+              end={{ x: 0.8, y: 0.9 }}
+              style={styles.detailOrbMidLeft}
+            />
+          </View>
+          {/* Publisher / Source Row with Logo & Verified Badge */}
           <View style={styles.publisherRow}>
             <View style={styles.publisherLeft}>
-              <View style={[styles.publisherAvatar, { backgroundColor: colors.primary }]}>
-                <MaterialCommunityIcons name="newspaper-variant" size={16} color="#FFFFFF" />
+              <View
+                style={[
+                  styles.publisherAvatar,
+                  {
+                    backgroundColor:
+                      sourceInfo.logoUrl && !sourceLogoFailed
+                        ? isDark
+                          ? 'rgba(255,255,255,0.92)'
+                          : '#FFFFFF'
+                        : colors.primary,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                {sourceInfo.logoUrl && !sourceLogoFailed ? (
+                  <Image
+                    source={{ uri: sourceInfo.logoUrl }}
+                    style={styles.publisherLogoImg}
+                    resizeMode="contain"
+                    onError={() => setSourceLogoFailed(true)}
+                  />
+                ) : (
+                  <MaterialCommunityIcons name="newspaper-variant" size={17} color="#FFFFFF" />
+                )}
               </View>
-              <Text numberOfLines={1} style={[styles.publisherName, { color: colors.text, fontSize: 15.5 * scale }]}>
-                {cleanAuthorName(article.author) || selectedFeed?.label || 'IT News'}
-              </Text>
-              <MaterialCommunityIcons name="check-decagram" size={17} color="#22C55E" style={{ marginLeft: 5 }} />
+
+              <View style={styles.publisherTextCol}>
+                <View style={styles.publisherTitleLine}>
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.publisherName, { color: colors.text, fontSize: 15 * scale }]}
+                  >
+                    {sourceInfo.sourceName}
+                  </Text>
+                  <MaterialCommunityIcons
+                    name="check-decagram"
+                    size={16}
+                    color="#22C55E"
+                    style={{ marginLeft: 4 }}
+                  />
+                </View>
+
+                {(sourceInfo.authorName || sourceInfo.domain) && (
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.publisherSubMeta, { color: colors.muted, fontSize: 11.5 * scale }]}
+                  >
+                    {sourceInfo.authorName ? `โดย ${sourceInfo.authorName}` : ''}
+                    {sourceInfo.authorName && sourceInfo.domain ? ' • ' : ''}
+                    {sourceInfo.domain || ''}
+                  </Text>
+                )}
+              </View>
             </View>
 
-            <Text style={[styles.publisherTime, { color: colors.muted, fontSize: 12.5 * scale }]}>
+            <Text style={[styles.publisherTime, { color: colors.muted, fontSize: 12 * scale }]}>
               {formatRelative(article.publishedMillis) || 'เมื่อสักครู่'}
             </Text>
           </View>
@@ -1106,6 +1314,33 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
               </Text>
             </Pressable>
           </View>
+
+          {/* Audio News Player Bar (Language Flags, Voice Gender M/F, Play, Waveform, Share) */}
+          <AudioNewsPlayerBar
+            isPlaying={isVoicePlaying}
+            textLength={(article.title?.length || 0) + (cleanNewsContent(activeContent)?.length || 0)}
+            speechRate={speechRate}
+            selectedLang={voiceLang}
+            voiceGender={voiceGender}
+            onSelectLang={(lang) => {
+              setVoiceLang(lang);
+              if (isVoicePlaying) {
+                handleToggleVoice(speechRate, lang, voiceGender);
+              }
+            }}
+            onToggleGender={() => {
+              const nextGender: VoiceGender = voiceGender === 'M' ? 'F' : 'M';
+              setVoiceGender(nextGender);
+              if (isVoicePlaying) {
+                handleToggleVoice(speechRate, voiceLang, nextGender);
+              }
+            }}
+            onTogglePlay={() => handleToggleVoice()}
+            onShare={() => {
+              void shareArticle(article, selectedFeed?.label);
+              showToast('เปิดการแชร์ข่าว');
+            }}
+          />
 
           {/* Embedded Video Player */}
           {effectiveVideoUrl ? (
@@ -1223,6 +1458,7 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
                   ]}
                 >
                   <Text
+                    selectable
                     style={[
                       styles.leadText,
                       {
@@ -1279,6 +1515,7 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
                     if (block.type === 'heading') {
                       return (
                         <Text
+                          selectable
                           key={`block-heading-${index}`}
                           style={[
                             styles.headingText,
@@ -1554,6 +1791,135 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
             </>
           )}
 
+          {/* Source Comments Section (if present on original site, e.g. Blognone) */}
+          {articleComments.length > 0 && (
+            <View
+              style={[
+                styles.commentsSection,
+                {
+                  backgroundColor: isDark ? 'rgba(255, 255, 255, 0.03)' : '#F8FAFC',
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <View style={styles.commentsHeader}>
+                <View style={styles.commentsHeaderLeft}>
+                  <MaterialCommunityIcons
+                    name="comment-text-multiple-outline"
+                    size={16 * scale}
+                    color={colors.primary}
+                  />
+                  <Text style={[styles.commentsHeaderTitle, { color: colors.text, fontSize: 13.5 * scale }]}>
+                    ความคิดเห็นจากต้นฉบับ ({articleComments.length})
+                  </Text>
+                </View>
+              </View>
+
+              {visibleComments.map((cmt, idx) => (
+                <View
+                  key={cmt.id}
+                  style={[
+                    styles.commentCard,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: withAlpha(colors.border, 0.7),
+                      marginTop: idx === 0 ? 10 : 8,
+                    },
+                  ]}
+                >
+                  <View style={styles.commentMetaRow}>
+                    <View style={[styles.commentAvatar, { backgroundColor: withAlpha(colors.primary, 0.16) }]}>
+                      <Text style={[styles.commentAvatarText, { color: colors.primary, fontSize: 11 * scale }]}>
+                        {(cmt.author || '?').charAt(0).toUpperCase()}
+                      </Text>
+                    </View>
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.commentAuthor, { color: colors.text, fontSize: 12 * scale }]}
+                    >
+                      {cmt.author}
+                    </Text>
+                    {cmt.date ? (
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.commentDate, { color: colors.muted, fontSize: 10.5 * scale }]}
+                      >
+                        {cmt.date}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Text
+                    selectable
+                    style={[
+                      styles.commentBody,
+                      {
+                        color: colors.text,
+                        fontSize: Math.round(13.5 * scale * fontScaleMultiplier),
+                        lineHeight: Math.round(13.5 * scale * fontScaleMultiplier * 1.5),
+                      },
+                    ]}
+                  >
+                    {cmt.text}
+                  </Text>
+                </View>
+              ))}
+
+              {articleComments.length > 3 && (
+                <Pressable
+                  onPress={() => setShowAllComments((prev) => !prev)}
+                  style={[styles.commentsToggleBtn, { borderColor: withAlpha(colors.primary, 0.3) }]}
+                >
+                  <Text style={[styles.commentsToggleText, { color: colors.primary, fontSize: 12 * scale }]}>
+                    {showAllComments
+                      ? 'ย่อความคิดเห็น'
+                      : `ดูทั้งหมด ${articleComments.length} ความคิดเห็น`}
+                  </Text>
+                </Pressable>
+              )}
+
+              <Pressable
+                onPress={() => {
+                  const baseUrl = fullArticleData?.resolvedUrl || article.link;
+                  const commentUrl = baseUrl.includes('#') ? baseUrl : `${baseUrl}#comments`;
+                  if (settings.linkOpenMode === 'external') {
+                    void Linking.openURL(commentUrl);
+                  } else {
+                    navigation.navigate('WebView', {
+                      url: commentUrl,
+                      title: `${article.title} • ความคิดเห็น`,
+                    });
+                  }
+                }}
+                style={({ pressed }) => [
+                  styles.commentSourceActionBtn,
+                  {
+                    backgroundColor: withAlpha(colors.primary, pressed ? 0.18 : 0.1),
+                    borderColor: withAlpha(colors.primary, 0.25),
+                  },
+                ]}
+              >
+                <MaterialCommunityIcons
+                  name="comment-edit-outline"
+                  size={15 * scale}
+                  color={colors.primary}
+                />
+                <Text
+                  style={[
+                    styles.commentSourceActionText,
+                    { color: colors.primary, fontSize: 12 * scale },
+                  ]}
+                >
+                  ไปแสดงความคิดเห็นบนเว็บต้นฉบับ
+                </Text>
+                <MaterialCommunityIcons
+                  name="arrow-right"
+                  size={14 * scale}
+                  color={colors.primary}
+                />
+              </Pressable>
+            </View>
+          )}
+
           {/* Reader Reactions */}
           <View style={[styles.reactionSection, { borderColor: colors.border }]}>
             <Text style={[styles.reactionTitle, { color: colors.text, fontSize: 13.5 * scale }]}>
@@ -1704,16 +2070,21 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
           {isActive && isHeavyReady && remainingRelated.length > 0 && (
             <View style={[styles.relatedSection, { borderTopColor: colors.border }]}>
               <View style={styles.relatedHeaderRow}>
-                <View style={[styles.relatedHeaderIconWrap, { backgroundColor: colors.surfaceVariant }]}>
+                <View style={[styles.relatedHeaderIconWrap, { backgroundColor: withAlpha(colors.primary, 0.14) }]}>
                   <MaterialCommunityIcons
                     name="newspaper-variant-multiple-outline"
                     size={18 * scale}
                     color={colors.primary}
                   />
                 </View>
-                <Text style={[styles.relatedSectionTitle, { color: colors.text, fontSize: 17 * scale }]}>
+                <Text style={[styles.relatedSectionTitle, { color: colors.text, fontSize: 17 * scale, flex: 1 }]}>
                   ข่าวอื่นๆ ที่น่าสนใจ
                 </Text>
+                <View style={[styles.relatedCountPill, { backgroundColor: withAlpha(colors.primary, 0.12) }]}>
+                  <Text style={[styles.relatedCountPillText, { color: colors.primary, fontSize: 11 * scale }]}>
+                    {remainingRelated.length} ข่าว
+                  </Text>
+                </View>
               </View>
 
               <View style={styles.relatedList}>
@@ -1721,7 +2092,7 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
                   <NewsCard
                     key={item.id}
                     article={item}
-                    layout="compact"
+                    layout="magazine"
                     isBookmarked={Boolean(bookmarks[item.id])}
                     onToggleBookmark={() => toggleBookmark(item)}
                     onPress={() => {
@@ -1747,7 +2118,7 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
         style={[
           styles.scrollTopFabWrap,
           {
-            bottom: insets.bottom + 68,
+            bottom: insets.bottom + 18,
             opacity: scrollTopAnim,
             transform: [
               {
@@ -1952,12 +2323,29 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     elevation: 8,
     marginTop: -24,
+    overflow: 'hidden',
     paddingHorizontal: 20,
     paddingTop: 20,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.1,
     shadowRadius: 8,
+  },
+  detailOrbTopRight: {
+    borderRadius: 150,
+    height: 300,
+    position: 'absolute',
+    right: -80,
+    top: -40,
+    width: 300,
+  },
+  detailOrbMidLeft: {
+    borderRadius: 140,
+    height: 280,
+    left: -90,
+    position: 'absolute',
+    top: 260,
+    width: 280,
   },
   publisherRow: {
     alignItems: 'center',
@@ -1973,16 +2361,35 @@ const styles = StyleSheet.create({
   },
   publisherAvatar: {
     alignItems: 'center',
-    borderRadius: 14,
-    height: 28,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    height: 34,
     justifyContent: 'center',
-    marginRight: 8,
-    width: 28,
+    marginRight: 10,
+    overflow: 'hidden',
+    width: 34,
+  },
+  publisherLogoImg: {
+    height: 24,
+    width: 24,
+  },
+  publisherTextCol: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  publisherTitleLine: {
+    alignItems: 'center',
+    flexDirection: 'row',
   },
   publisherName: {
+    flexShrink: 1,
     fontFamily: typography.fontFamily,
-    fontWeight: '700',
-    maxWidth: 200,
+    fontWeight: '800',
+  },
+  publisherSubMeta: {
+    fontFamily: typography.fontFamily,
+    fontWeight: '500',
+    marginTop: 1,
   },
   publisherTime: {
     fontFamily: typography.fontFamily,
@@ -2190,6 +2597,80 @@ const styles = StyleSheet.create({
   loadingFullText: {
     fontWeight: '500',
   },
+  commentsSection: {
+    borderRadius: 16,
+    borderWidth: 1,
+    marginBottom: 16,
+    padding: 12,
+  },
+  commentsHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  commentsHeaderLeft: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 6,
+  },
+  commentsHeaderTitle: {
+    fontWeight: '800',
+  },
+  commentCard: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 10,
+  },
+  commentMetaRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 7,
+    marginBottom: 6,
+  },
+  commentAvatar: {
+    alignItems: 'center',
+    borderRadius: 11,
+    height: 22,
+    justifyContent: 'center',
+    width: 22,
+  },
+  commentAvatarText: {
+    fontWeight: '800',
+  },
+  commentAuthor: {
+    flex: 1,
+    fontWeight: '700',
+  },
+  commentDate: {
+    fontWeight: '500',
+  },
+  commentBody: {
+    fontWeight: '400',
+  },
+  commentsToggleBtn: {
+    alignItems: 'center',
+    borderRadius: 10,
+    borderWidth: 1,
+    marginTop: 10,
+    paddingVertical: 7,
+  },
+  commentsToggleText: {
+    fontWeight: '700',
+  },
+  commentSourceActionBtn: {
+    alignItems: 'center',
+    borderRadius: 10,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 6,
+    justifyContent: 'center',
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  commentSourceActionText: {
+    fontWeight: '700',
+  },
   reactionSection: {
     borderTopWidth: StyleSheet.hairlineWidth,
     marginVertical: 16,
@@ -2320,6 +2801,14 @@ const styles = StyleSheet.create({
   },
   relatedSectionTitle: {
     fontWeight: '800',
+  },
+  relatedCountPill: {
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  relatedCountPillText: {
+    fontWeight: '700',
   },
   relatedList: {
     gap: 10,

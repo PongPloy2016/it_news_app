@@ -259,11 +259,11 @@ const HeroCarousel = memo(function HeroCarousel({
 
           <LinearGradient
             colors={[
-              'rgba(8, 12, 22, 0.25)',
+              'rgba(8, 12, 22, 0.16)',
               'rgba(8, 12, 22, 0.42)',
-              'rgba(8, 12, 22, 0.94)',
+              'rgba(8, 12, 22, 0.96)',
             ]}
-            locations={[0, 0.42, 1]}
+            locations={[0, 0.45, 1]}
             style={styles.heroOverlayGradient}
           >
             {/* Top Overlay Badges & Quick Actions */}
@@ -353,6 +353,11 @@ const HeroCarousel = memo(function HeroCarousel({
                 <Text style={[styles.heroTimeText, { fontSize: 11.5 * scale }]}>
                   {item.publishedMillis ? formatRelative(item.publishedMillis) : 'ล่าสุด'}
                 </Text>
+                <View style={styles.heroReadNowPill}>
+                  <Text style={[styles.heroReadNowText, { fontSize: 10 * scale }]}>
+                    {isEn ? 'Read →' : 'อ่านข่าว →'}
+                  </Text>
+                </View>
               </View>
 
               <Text
@@ -1149,6 +1154,19 @@ const styles = StyleSheet.create({
   heroTimeText: {
     color: 'rgba(241, 245, 249, 0.82)',
     fontWeight: '600',
+  },
+  heroReadNowPill: {
+    marginLeft: 'auto',
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 999,
+  },
+  heroReadNowText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
   },
   heroHeadline: {
     color: '#FFFFFF',

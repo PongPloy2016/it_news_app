@@ -4,8 +4,8 @@ import { Image } from 'react-native';
 import { NewsArticle } from '../types';
 import {
   extractArticleImagesFromHtml,
+  extractArticleMetadataVideoUrl,
   extractOgImage,
-  extractVideoUrl,
   sanitizeImageUrl,
 } from '../utils/content';
 
@@ -17,8 +17,8 @@ interface CachedImageMeta {
   updatedAt: number;
 }
 
-const IMAGE_CACHE_STORAGE_KEY = '@it_news_image_meta_cache_v1';
-const MAX_IMAGE_CACHE_ENTRIES = 600;
+const IMAGE_CACHE_STORAGE_KEY = '@it_news_image_meta_cache_v2';
+const MAX_IMAGE_CACHE_ENTRIES = 350;
 const IMAGE_CACHE_TTL_MS = 1000 * 60 * 60 * 48; // 48 hours
 
 const googleNewsResolvedCache = new Map<string, string>();
@@ -77,7 +77,32 @@ function scheduleSaveImageCache(): void {
       imageMetaMemoryCache.forEach((v, k) => {
         obj[k] = v;
       });
-      void AsyncStorage.setItem(IMAGE_CACHE_STORAGE_KEY, JSON.stringify(obj));
+      AsyncStorage.setItem(IMAGE_CACHE_STORAGE_KEY, JSON.stringify(obj)).catch(async () => {
+        // Recover from SQLITE_FULL / disk full by pruning legacy caches & trimming entries
+        try {
+          const allKeys = await AsyncStorage.getAllKeys();
+          const staleKeys = allKeys.filter(
+            (k) =>
+              k === '@it_news_image_meta_cache_v1' ||
+              (k.startsWith('@it_news_full_content_') && !k.startsWith('@it_news_full_content_v3_')),
+          );
+          if (staleKeys.length > 0) {
+            await AsyncStorage.multiRemove(staleKeys);
+          }
+          const trimmed = Array.from(imageMetaMemoryCache.entries())
+            .sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0))
+            .slice(0, 120);
+          imageMetaMemoryCache.clear();
+          const compactObj: Record<string, CachedImageMeta> = {};
+          for (const [k, v] of trimmed) {
+            imageMetaMemoryCache.set(k, v);
+            compactObj[k] = v;
+          }
+          await AsyncStorage.setItem(IMAGE_CACHE_STORAGE_KEY, JSON.stringify(compactObj));
+        } catch {
+          // Non-critical cache write failure
+        }
+      });
     } catch {
       // Non-critical cache write failure
     }
@@ -381,7 +406,7 @@ export const imageService = {
   async enrichArticlesWithOgImage(
     articles: NewsArticle[],
     onUpdate: (updatedArticles: NewsArticle[]) => void,
-    limit: number = 40,
+    limit: number = 48,
   ): Promise<void> {
     await ensureImageCacheLoaded();
 
@@ -391,8 +416,37 @@ export const imageService = {
       onUpdate(hydrated);
     }
 
-    const pending = hydrated.filter((item) => !sanitizeImageUrl(item.imageUrl)).slice(0, limit);
-    if (pending.length === 0) return;
+    const rawPending = hydrated.filter((item) => !sanitizeImageUrl(item.imageUrl));
+    if (rawPending.length === 0) return;
+
+    // Round-robin pick across sources so every publisher (e.g. DailyNews, Matichon, Thairath) gets enriched
+    const bySource = new Map<string, NewsArticle[]>();
+    for (const item of rawPending) {
+      let hostKey = '';
+      try {
+        if (item.link) hostKey = new URL(item.link).hostname.replace(/^www\./i, '');
+      } catch {
+        // Ignore URL parse error
+      }
+      const srcKey = (hostKey || item.author || 'default').toLowerCase();
+      const bucket = bySource.get(srcKey);
+      if (bucket) bucket.push(item);
+      else bySource.set(srcKey, [item]);
+    }
+    const pending: NewsArticle[] = [];
+    const buckets = Array.from(bySource.values());
+    let roundIdx = 0;
+    while (pending.length < limit) {
+      let addedInRound = false;
+      for (const bucket of buckets) {
+        if (roundIdx < bucket.length && pending.length < limit) {
+          pending.push(bucket[roundIdx]);
+          addedInRound = true;
+        }
+      }
+      if (!addedInRound) break;
+      roundIdx++;
+    }
 
     let current = [...hydrated];
     let hasNetworkUpdates = false;
@@ -442,8 +496,10 @@ export const imageService = {
           }
           if (!html) return;
 
-          const imageUrl = extractOgImage(html, targetUrl);
-          const videoUrl = !article.videoUrl ? extractVideoUrl(html) : undefined;
+          const imageUrl =
+            extractOgImage(html, targetUrl) ||
+            extractArticleImagesFromHtml(html, targetUrl)[0];
+          const videoUrl = !article.videoUrl ? extractArticleMetadataVideoUrl(html) : undefined;
           if (!imageUrl && !videoUrl && targetUrl === article.link) return;
 
           upsertImageMetaCache(article.link, {

@@ -111,7 +111,7 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
   // Shimmer Loading Gate: show Shimmer Wait list during initial load AND refresh until all feeds are ready
   if (isWaitingForLoading || isRefreshing || isSectionsLoading) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <View style={{ flex: 1, backgroundColor: 'transparent' }}>
         <TopProgressBar progress={loadProgress || 0.65} visible={true} color={groupColor} />
         <CategoryTabBar vm={vm} sticky />
         <View style={styles.topTabsWrap}>
@@ -135,7 +135,7 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
   // Network Error State
   if (hasFetchError && !articles.length) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <View style={{ flex: 1, backgroundColor: 'transparent' }}>
         <CategoryTabBar vm={vm} sticky />
         <ScreenState
           icon="cloud-alert-outline"
@@ -149,7 +149,7 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
   }
 
   return (
-    <View style={[styles.screenContainer, { backgroundColor: colors.background }]}>
+    <View style={[styles.screenContainer, { backgroundColor: 'transparent' }]}>
       <TopProgressBar progress={0.8} visible={isRefreshing} color={groupColor} />
 
       {/* Sticky Top Category Tab Bar */}

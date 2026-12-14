@@ -1,5 +1,6 @@
 import React from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { ThemeAmbientBackground } from '../../components/ThemeAmbientBackground';
 import { HomeCustomizerModal } from '../../components/home/HomeCustomizerModal';
 import { useLatestViewModel } from './useLatestViewModel';
 import { AllCategoriesView } from './components/AllCategoriesView';
@@ -8,9 +9,14 @@ import { HtmlFeedView } from './components/HtmlFeedView';
 
 export function LatestScreen() {
   const vm = useLatestViewModel();
+  const { colors, activeGroupKey, activeGroup } = vm;
+  const accentColor =
+    activeGroupKey !== 'all' && activeGroup?.color ? activeGroup.color : colors.primary;
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
+      <ThemeAmbientBackground accentColor={accentColor} />
+
       {vm.isHtmlFeed ? (
         <HtmlFeedView vm={vm} />
       ) : vm.activeGroupKey === 'all' ? (
@@ -22,3 +28,9 @@ export function LatestScreen() {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+});

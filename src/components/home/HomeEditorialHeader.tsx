@@ -123,17 +123,25 @@ export function HomeEditorialHeader({
     <View style={styles.container}>
       {/* Top Kicker Row: Date + Quick Actions */}
       <View style={styles.topRow}>
-        <View style={styles.datePill}>
+        <View
+          style={[
+            styles.datePill,
+            {
+              backgroundColor: withAlpha(colors.primary, 0.1),
+              borderColor: withAlpha(colors.primary, 0.22),
+            },
+          ]}
+        >
           <MaterialCommunityIcons
             name={timeIcon}
-            size={14 * scale}
+            size={13.5 * scale}
             color={colors.primary}
           />
           <Text
             numberOfLines={1}
             style={[
               styles.dateText,
-              { color: colors.primary, fontSize: 11.5 * scale },
+              { color: colors.primary, fontSize: 11 * scale },
             ]}
           >
             {dateLabel}
@@ -262,6 +270,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     flexShrink: 1,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
   },
   dateText: {
     fontWeight: '800',

@@ -2,6 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { AdBanner } from '../../components/AdBanner';
+import { ThemeAmbientBackground } from '../../components/ThemeAmbientBackground';
 import { SearchHistoryView } from './components/SearchHistoryView';
 import { SearchResultsView } from './components/SearchResultsView';
 import { useSearchViewModel } from './useSearchViewModel';
@@ -12,6 +13,7 @@ export function SearchScreen() {
 
   return (
     <View style={[styles.screenContainer, { backgroundColor: colors.background }]}>
+      <ThemeAmbientBackground />
       <View style={styles.body}>
         {/* Search Input Box */}
         <View style={[styles.searchBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>

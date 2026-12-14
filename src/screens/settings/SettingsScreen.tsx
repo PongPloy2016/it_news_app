@@ -1,4 +1,5 @@
-import { ScrollView } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { ThemeAmbientBackground } from '../../components/ThemeAmbientBackground';
 import { BrandHeader } from './components/BrandHeader';
 import { CloudSyncSection } from './components/CloudSyncSection';
 import { DisplaySection } from './components/DisplaySection';
@@ -14,7 +15,8 @@ export function SettingsScreen() {
   const vm = useSettingsViewModel();
 
   return (
-    <>
+    <View style={{ flex: 1, backgroundColor: vm.colors.background }}>
+      <ThemeAmbientBackground />
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: 150 + vm.insets.bottom }]}
         showsVerticalScrollIndicator={false}
@@ -39,6 +41,6 @@ export function SettingsScreen() {
       {/* Modals */}
       <FeedbackModal vm={vm} />
       <LinkDeviceModal vm={vm} />
-    </>
+    </View>
   );
 }

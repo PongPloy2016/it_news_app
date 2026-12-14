@@ -37,7 +37,7 @@ export function sanitizeImageUrl(url?: string): string | undefined {
   }
   // Upgrade insecure http to https for known domains that support SSL
   if (
-    /^http:\/\/(?:www\.)?(?:blognone|brandinside|droidsans|beartai|techsauce|techtalkthai|it24hrs|techhub|sanook|mgronline|manager|thestandard|thaipbs|thairath|matichon|khaosod|dailynews|thaiware|kapook)/i.test(
+    /^http:\/\/(?:www\.)?(?:blognone|brandinside|droidsans|beartai|techsauce|techtalkthai|it24hrs|techhub|sanook|mgronline|manager|thestandard|thaipbs|thairath|matichon|khaosod|dailynews|nationtv|themomentum|thaiware|kapook)/i.test(
       cleaned,
     ) ||
     /^http:\/\/([^/]*kapook\.com)/i.test(cleaned)
@@ -348,6 +348,151 @@ export function normalizeVideoEmbedUrl(rawUrl: string): string {
   }
 
   return url;
+}
+
+const KNOWN_PUBLISHER_NAMES: Array<[RegExp, string]> = [
+  [/blognone\.com/i, 'Blognone'],
+  [/droidsans\.com/i, 'DroidSans'],
+  [/brandinside\.asia/i, 'Brand Inside'],
+  [/marketingoops\.com/i, 'MarketingOops!'],
+  [/beartai\.com/i, 'beartai'],
+  [/thairath\.co\.th/i, 'ไทยรัฐออนไลน์'],
+  [/matichon\.co\.th/i, 'มติชนออนไลน์'],
+  [/khaosod\.co\.th/i, 'ข่าวสด'],
+  [/bangkokbiznews\.com/i, 'กรุงเทพธุรกิจ'],
+  [/prachachat\.net/i, 'ประชาชาติธุรกิจ'],
+  [/thaipost\.net/i, 'ไทยโพสต์'],
+  [/mgronline\.com/i, 'ผู้จัดการออนไลน์'],
+  [/sanook\.com/i, 'Sanook'],
+  [/kapook\.com/i, 'Kapook'],
+  [/thaipbs\.or\.th/i, 'Thai PBS'],
+  [/thestandard\.co/i, 'THE STANDARD'],
+  [/workpointtoday\.com/i, 'WorkpointTODAY'],
+  [/springnews\.co\.th/i, 'Spring News'],
+  [/pptvhd36\.com/i, 'PPTV HD 36'],
+  [/tnnthailand\.com/i, 'TNN Thailand'],
+  [/nationtv\.tv/i, 'Nation TV'],
+  [/nationthailand\.com/i, 'The Nation'],
+  [/themomentum\.co/i, 'The Momentum'],
+  [/bangkokpost\.com/i, 'Bangkok Post'],
+  [/techcrunch\.com/i, 'TechCrunch'],
+  [/theverge\.com/i, 'The Verge'],
+  [/arstechnica\.com/i, 'Ars Technica'],
+  [/wired\.com/i, 'WIRED'],
+  [/9to5mac\.com/i, '9to5Mac'],
+  [/9to5google\.com/i, '9to5Google'],
+  [/macrumors\.com/i, 'MacRumors'],
+  [/engadget\.com/i, 'Engadget'],
+];
+
+export function cleanAuthorName(rawAuthor?: string): string {
+  if (!rawAuthor) return '';
+  const name = rawAuthor.split('·')[0]?.trim() || '';
+  if (name.includes('@')) {
+    const lower = name.toLowerCase();
+    if (lower.includes('thaipbs')) return 'Thai PBS';
+    if (lower.includes('blognone')) return 'Blognone';
+    if (lower.includes('droidsans')) return 'DroidSans';
+    if (lower.includes('brandinside')) return 'Brand Inside';
+    if (lower.includes('marketingoops')) return 'MarketingOops';
+    const domainPart = name.split('@')[1];
+    if (domainPart) {
+      const base = domainPart.split('.')[0];
+      return base.charAt(0).toUpperCase() + base.slice(1);
+    }
+  }
+  return name;
+}
+
+export function getSourceDisplayInfo(
+  url?: string,
+  rawAuthor?: string,
+  feedLabel?: string,
+): {
+  sourceName: string;
+  domain?: string;
+  logoUrl?: string;
+  authorName?: string;
+} {
+  let domain: string | undefined;
+  if (url && /^https?:\/\//i.test(url)) {
+    try {
+      const host = new URL(url).hostname.replace(/^www\./i, '');
+      if (host && !host.includes('news.google.com')) {
+        domain = host;
+      }
+    } catch {
+      // Ignore URL parse error
+    }
+  }
+
+  let sourceName = '';
+  if (domain) {
+    for (const [pattern, label] of KNOWN_PUBLISHER_NAMES) {
+      if (pattern.test(domain)) {
+        sourceName = label;
+        break;
+      }
+    }
+    if (!sourceName) {
+      const base = domain.split('.')[0] || domain;
+      sourceName = base.charAt(0).toUpperCase() + base.slice(1);
+    }
+  }
+
+  const authorName = cleanAuthorName(rawAuthor);
+  if (!sourceName) {
+    sourceName = feedLabel || authorName || 'Thailand News';
+  }
+
+  const logoUrl = domain
+    ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`
+    : undefined;
+
+  return {
+    sourceName,
+    domain,
+    logoUrl,
+    authorName: authorName && authorName.toLowerCase() !== sourceName.toLowerCase() ? authorName : undefined,
+  };
+}
+
+export function extractArticleMetadataVideoUrl(source?: string): string | undefined {
+  if (!source) return undefined;
+
+  // 1. Check JSON-LD metadata for VideoObject (contentUrl or embedUrl)
+  const jsonLdVideoMatch =
+    source.match(/"(?:contentUrl|embedUrl)"\s*:\s*["']([^"']+)["']/i) ||
+    source.match(/"video"\s*:\s*["'](https?:\/\/[^"']+)["']/i);
+  if (jsonLdVideoMatch?.[1]) {
+    const src = he.decode(jsonLdVideoMatch[1]).trim();
+    if (/^https?:\/\/\S+/i.test(src) || src.startsWith('//')) {
+      return normalizeVideoEmbedUrl(src);
+    }
+  }
+
+  // 2. Check meta tags: og:video and twitter:player
+  const metaVideoMatch =
+    source.match(
+      /<meta\b[^>]*property\s*=\s*["']og:video(?::url|:secure_url)?["'][^>]*content\s*=\s*["']([^"']+)["']/i,
+    ) ||
+    source.match(
+      /<meta\b[^>]*content\s*=\s*["']([^"']+)["'][^>]*property\s*=\s*["']og:video(?::url|:secure_url)?["']/i,
+    ) ||
+    source.match(
+      /<meta\b[^>]*(?:name|property)\s*=\s*["']twitter:player(?::stream)?["'][^>]*content\s*=\s*["']([^"']+)["']/i,
+    ) ||
+    source.match(
+      /<meta\b[^>]*content\s*=\s*["']([^"']+)["'][^>]*(?:name|property)\s*=\s*["']twitter:player(?::stream)?["']/i,
+    );
+  if (metaVideoMatch?.[1]) {
+    const src = he.decode(metaVideoMatch[1]).trim();
+    if (/^https?:\/\/\S+/i.test(src) || src.startsWith('//')) {
+      return normalizeVideoEmbedUrl(src);
+    }
+  }
+
+  return undefined;
 }
 
 export function extractVideoUrl(...sources: Array<string | undefined>): string | undefined {

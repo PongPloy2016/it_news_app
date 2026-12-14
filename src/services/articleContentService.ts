@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import he from 'he';
 import { resolveGoogleNewsUrl } from './imageService';
-import { extractVideoUrl, sanitizeImageUrl } from '../utils/content';
+import { extractArticleMetadataVideoUrl, extractVideoUrl, sanitizeImageUrl } from '../utils/content';
 
 export interface ArticleContentBlock {
   type: 'paragraph' | 'heading' | 'quote' | 'list' | 'image';
@@ -15,19 +15,36 @@ export interface ArticleContentBlock {
   aspectRatio?: number;
 }
 
+export interface ArticleComment {
+  id: string;
+  author: string;
+  date?: string;
+  text: string;
+}
+
 export interface FullArticleResult {
   paragraphs: string[];
   blocks: ArticleContentBlock[];
   fullText: string;
   images?: string[];
   videoUrl?: string;
+  comments?: ArticleComment[];
   resolvedUrl?: string;
   paragraphCount: number;
   source: 'cache' | 'network';
 }
 
-const CACHE_PREFIX = '@it_news_full_content_';
+const CACHE_PREFIX = '@it_news_full_content_v3_';
 const memoryCache = new Map<string, FullArticleResult>();
+
+const TRAILING_SECTION_STOP_REGEX =
+  /^(?:Hiring!?\s*บริษัทที่น่าสนใจ|บริษัทที่น่าสนใจ|ตำแหน่งงานที่เปิดรับ|ข่าวที่เกี่ยวข้อง|เรื่องที่เกี่ยวข้อง|อ่านข่าวที่เกี่ยวข้อง|Related\s*(?:Articles|Posts|Stories|News)|Recommended\s*(?:for you|Articles)?|ความคิดเห็น|Comments?)\b/i;
+
+const NON_ARTICLE_IMAGE_REGEX =
+  /avatar|gravatar|logo|icon|tracking|badge|emoji|pixel|banner|doubleclick|feedsportal|feedburner|statcounter|1x1|homedelivery|home-delivery|subscription|newspaper|delivery|promot|e-paper|epaper|premium-01|enews-01|homedelivery-01|forum2022|sponsor|company[_-]?cover|\/jobs\/|hiring/i;
+
+const NON_ARTICLE_ALT_REGEX =
+  /home delivery|premium|digital newspaper|สมัครรับหนังสือพิมพ์|โฆษณา|sponsor|company cover|hiring|company logo/i;
 
 function hashUrl(url: string): string {
   let hash = 0;
@@ -64,7 +81,12 @@ export function parseMarkdownToBlocks(
     if (imgMatch) {
       const alt = imgMatch[1];
       const url = sanitizeImageUrl(imgMatch[2]);
-      if (url && !images.includes(url)) {
+      if (
+        url &&
+        !NON_ARTICLE_IMAGE_REGEX.test(url) &&
+        !(alt && NON_ARTICLE_ALT_REGEX.test(alt)) &&
+        !images.includes(url)
+      ) {
         images.push(url);
         blocks.push({ type: 'image', url, alt });
       }
@@ -76,11 +98,18 @@ export function parseMarkdownToBlocks(
     if (headingMatch) {
       const level = headingMatch[1].length;
       const text = headingMatch[2].trim();
+      if (TRAILING_SECTION_STOP_REGEX.test(text)) {
+        break;
+      }
       if (text.length >= 3 && !JUNK_REGEX.test(text)) {
         blocks.push({ type: 'heading', text, level });
         paragraphs.push(`📌 ${text}`);
       }
       continue;
+    }
+
+    if (TRAILING_SECTION_STOP_REGEX.test(line)) {
+      break;
     }
 
     // Check blockquote: > Quote
@@ -128,18 +157,143 @@ export function parseMarkdownToBlocks(
  * Extracts structured blocks (headings, paragraphs, blockquotes, lists, and inline images)
  * in their exact sequential order matching the original web article ("ตามต้นฉบับ").
  */
+const COMMENT_NOISE_REGEX =
+  /^(?:Log in or register to post comments|Log in to reply|เข้าสู่ระบบหรือสมัครสมาชิก|Reply|ตอบกลับ|Permalink)$/i;
+
+/**
+ * Extracts reader comments from Drupal (e.g. Blognone) and WordPress HTML pages
+ */
+function extractCommentsFromHtml(rawHtml: string): ArticleComment[] {
+  if (!rawHtml) return [];
+  const cleaned = rawHtml
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, '')
+    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, '');
+
+  // Scope to #comments / .comments / .comment-list if present
+  let scope = '';
+  const commentsSectionMatch =
+    cleaned.match(/<(?:section|div)\b[^>]*(?:id|class)=["'][^"']*\bcomments?\b[^"']*["'][^>]*>([\s\S]{0,120000})/i) ||
+    cleaned.match(/<ol\b[^>]*class=["'][^"']*\bcomment-list\b[^"']*["'][^>]*>([\s\S]*?)<\/ol>/i);
+
+  if (commentsSectionMatch?.[1]) {
+    scope = commentsSectionMatch[1];
+  } else if (/\bclass=["'][^"']*\bcomment\b/i.test(cleaned)) {
+    scope = cleaned;
+  } else {
+    return [];
+  }
+
+  // Match individual comment containers (Drupal <article class="comment"> / <div class="comment"> or WP <li class="comment">)
+  const itemMatches = Array.from(
+    scope.matchAll(
+      /<(article|div|li)\b[^>]*class=["'][^"']*\b(?:comment(?!-list|-form|-respond|-wrapper|-count)|comment-body)\b[^"']*["'][^>]*>([\s\S]*?)<\/\1>/gi,
+    ),
+  );
+
+  const comments: ArticleComment[] = [];
+  const seen = new Set<string>();
+
+  for (let i = 0; i < itemMatches.length && comments.length < 30; i++) {
+    const blockHtml = itemMatches[i][2];
+    if (!blockHtml || blockHtml.length < 25) continue;
+
+    // 1. Extract Author
+    const authorMatch =
+      blockHtml.match(/<[^>]*class=["'][^"']*\b(?:username|fn|comment-author(?:-name)?|author)\b[^"']*["'][^>]*>([\s\S]*?)<\/[a-z0-9]+>/i) ||
+      blockHtml.match(/<a\b[^>]*rel=["'][^"']*author[^"']*["'][^>]*>([\s\S]*?)<\/a>/i) ||
+      blockHtml.match(/<div\b[^>]*class=["'][^"']*\bsubmitted\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
+
+    let author = authorMatch
+      ? he.decode(authorMatch[1].replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim()
+      : '';
+
+    // 2. Extract Date
+    const timeMatch =
+      blockHtml.match(/<time\b[^>]*>([\s\S]*?)<\/time>/i) ||
+      blockHtml.match(/\b((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s*\d{1,2}\/\d{1,2}\/\d{2,4}\s*-\s*\d{1,2}:\d{2})\b/i);
+
+    let date = timeMatch
+      ? he.decode(timeMatch[1].replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim()
+      : undefined;
+
+    if (author && date && author.includes(date)) {
+      author = author.replace(date, '').trim();
+    }
+    if (!author) {
+      // Try Drupal Blognone header strip: "username Mon, 14/12/2026 - 08:38"
+      const headerLineMatch = blockHtml.match(
+        /^\s*(?:<[^>]+>)*\s*([A-Za-z0-9_.\-\u0E00-\u0E7F ]{2,32})\s+((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s*\d{1,2}\/\d{1,2}\/\d{2,4}\s*-\s*\d{1,2}:\d{2})/i,
+      );
+      if (headerLineMatch) {
+        author = headerLineMatch[1].trim();
+        date = date || headerLineMatch[2].trim();
+      }
+    }
+    if (!author) author = 'ผู้แสดงความคิดเห็น';
+    if (author.length > 40) author = author.slice(0, 40).trim();
+
+    // 3. Extract Comment Body paragraphs
+    const bodyMatch =
+      blockHtml.match(/<div\b[^>]*class=["'][^"']*\b(?:field--name-comment-body|comment-content|content)\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
+    const bodySource = bodyMatch ? bodyMatch[1] : blockHtml;
+
+    const pMatches = Array.from(bodySource.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi));
+    let lines: string[] = [];
+    if (pMatches.length > 0) {
+      lines = pMatches
+        .map((m) => he.decode(m[1].replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, ' ')).replace(/[ \t]+/g, ' ').trim())
+        .filter((t) => t.length >= 2 && !COMMENT_NOISE_REGEX.test(t));
+    } else {
+      const stripped = he
+        .decode(
+          bodySource
+            .replace(/<a\b[^>]*>(?:Log in|register)[\s\S]*?<\/a>/gi, '')
+            .replace(/<br\s*\/?>/gi, '\n')
+            .replace(/<[^>]*>/g, ' '),
+        )
+        .replace(/[ \t]+/g, ' ')
+        .trim();
+      if (stripped && !COMMENT_NOISE_REGEX.test(stripped)) {
+        lines = [stripped];
+      }
+    }
+
+    const text = lines
+      .join('\n')
+      .replace(/Log in or register to post comments/gi, '')
+      .trim();
+
+    if (!text || text.length < 3) continue;
+    // Skip if comment text is just a repeat of the author name
+    if (text === author) continue;
+
+    const dedupKey = `${author}::${text}`;
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+
+    comments.push({
+      id: `comment-${i}-${hashUrl(dedupKey)}`,
+      author,
+      date,
+      text,
+    });
+  }
+
+  return comments;
+}
+
 export function extractArticleContentFromHtml(
   html: string,
   pageUrl?: string,
-): { blocks: ArticleContentBlock[]; paragraphs: string[]; fullText: string; images?: string[]; videoUrl?: string } | null {
+): { blocks: ArticleContentBlock[]; paragraphs: string[]; fullText: string; images?: string[]; videoUrl?: string; comments?: ArticleComment[] } | null {
   if (!html) return null;
-
-  // Extract embedded video before removing any scripts or iframes
-  const videoUrl = extractVideoUrl(html);
 
   // 1. Extract JSON-LD metadata before stripping scripts (high reliability for Thairath, Sanook, etc.)
   const jsonLdImages: string[] = [];
   let jsonLdBody: string | undefined;
+  let jsonLdVideoUrl: string | undefined = extractArticleMetadataVideoUrl(html);
 
   const ldMatches = html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
   for (const m of ldMatches) {
@@ -169,12 +323,11 @@ export function extractArticleContentFromHtml(
     }
   }
 
-  // 2. Remove non-content elements
-  const clean = html
+  // 2. Remove non-content structural elements first (keep iframe/video briefly to scope video extraction to article body)
+  const cleanWithEmbeds = html
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
     .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, '')
-    .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '')
     .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, '')
     .replace(/<header\b[^>]*>[\s\S]*?<\/header>/gi, '')
     .replace(/<footer\b[^>]*>[\s\S]*?<\/footer>/gi, '')
@@ -182,44 +335,25 @@ export function extractArticleContentFromHtml(
     .replace(/<aside\b[^>]*>[\s\S]*?<\/aside>/gi, '')
     .replace(/<!--[\s\S]*?-->/g, '');
 
-  // 3. Locate candidate article container
-  let container = '';
+  // 3. Locate candidate article container (prefer exact articleBody / body-field selectors BEFORE broad <article> / <main>)
+  let rawContainer = '';
 
-  // Check Kapook section#article__body or .article__body first
-  const kapookMatch = clean.match(
+  const kapookMatch = cleanWithEmbeds.match(
     /<section\b[^>]*(?:id|class)=["'][^"']*\barticle__body\b[^"']*["'][^>]*>([\s\S]*?)<\/section>/i,
   );
   if (kapookMatch && kapookMatch[1].length > 300) {
-    container = kapookMatch[1];
+    rawContainer = kapookMatch[1];
   } else {
-    // Check main tag first (preferred for single news article main container e.g. WordPress, Ejan, etc.)
-    const mainMatch = clean.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
-    if (mainMatch && mainMatch[1].length > 400) {
-      container = mainMatch[1];
-    } else {
-      // Check substantive <article> tags (ignore ticker-items, widgets, or short snippets)
-      const articleMatches = Array.from(clean.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/gi));
-      const substantiveArticles = articleMatches.filter(
-        (m) => !/ticker|widget/i.test(m[0]) && m[1].length > 400,
-      );
-      if (substantiveArticles.length > 0) {
-        container = substantiveArticles[0][1];
-      }
-    }
-  }
-
-  if (!container) {
-    // Check known content container selectors (Thairath, Sanook, WordPress, Ejan, Kapook, etc.)
     const CONTAINER_SELECTORS = [
       /__item_article-content/i,
       /\bitemprop=["']articleBody["']/i,
-      /\bclass=["'][^"']*\b(?:single-content|article-body|article__body|entry-content|post-content|story-body|detail-content|news-content|read-content)\b[^"']*["']/i,
+      /\bclass=["'][^"']*\b(?:field--name-body|field-name-body|node__content|single-content|article-body|article__body|entry-content|post-content|story-body|detail-content|news-content|read-content)\b[^"']*["']/i,
       /\bclass=["'][^"']*\b(?:site-main|single-main)\b[^"']*["']/i,
     ];
 
     let foundIdx = -1;
     for (const sel of CONTAINER_SELECTORS) {
-      const m = clean.match(sel);
+      const m = cleanWithEmbeds.match(sel);
       if (m && m.index !== undefined) {
         foundIdx = m.index;
         break;
@@ -227,17 +361,45 @@ export function extractArticleContentFromHtml(
     }
 
     if (foundIdx !== -1) {
-      const tagEnd = clean.indexOf('>', foundIdx);
+      const tagEnd = cleanWithEmbeds.indexOf('>', foundIdx);
       if (tagEnd !== -1) {
-        // Extract substantive content window from container
-        container = clean.slice(tagEnd + 1, tagEnd + 80000);
+        rawContainer = cleanWithEmbeds.slice(tagEnd + 1, tagEnd + 80000);
       }
     }
 
-    if (!container) {
-      container = clean;
+    if (!rawContainer) {
+      // Check substantive <article> tags (ignore ticker-items, widgets, or short snippets)
+      const articleMatches = Array.from(cleanWithEmbeds.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/gi));
+      const substantiveArticles = articleMatches.filter(
+        (m) => !/ticker|widget|sidebar|jobs|hiring/i.test(m[0]) && m[1].length > 400,
+      );
+      if (substantiveArticles.length > 0) {
+        rawContainer = substantiveArticles[0][1];
+      } else {
+        const mainMatch = cleanWithEmbeds.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
+        if (mainMatch && mainMatch[1].length > 400) {
+          rawContainer = mainMatch[1];
+        } else {
+          rawContainer = cleanWithEmbeds;
+        }
+      }
     }
   }
+
+  // Truncate trailing non-article sections (e.g. Blognone "Hiring! บริษัทที่น่าสนใจ", Related posts, Comments)
+  const trailingStopMatch = rawContainer.match(
+    /<(?:h[1-6]|div|section)[^>]*>[\s\S]{0,120}?(?:Hiring!?\s*บริษัทที่น่าสนใจ|บริษัทที่น่าสนใจ|ตำแหน่งงานที่เปิดรับ|ข่าวที่เกี่ยวข้อง|เรื่องที่เกี่ยวข้อง|อ่านข่าวที่เกี่ยวข้อง|Related\s*(?:Articles|Posts|Stories|News)|ความคิดเห็น)/i,
+  );
+  if (trailingStopMatch && trailingStopMatch.index !== undefined && trailingStopMatch.index > 200) {
+    rawContainer = rawContainer.slice(0, trailingStopMatch.index);
+  }
+
+  // Extract embedded video ONLY from scoped article container (never sidebar/footer promo widgets)
+  const videoUrl = jsonLdVideoUrl || extractVideoUrl(rawContainer);
+
+  // Now strip iframes for text/image block parsing
+  const container = rawContainer.replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '');
+  const clean = cleanWithEmbeds.replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '');
 
   const seenImages = new Set<string>();
 
@@ -304,11 +466,9 @@ export function extractArticleContentFromHtml(
     const sanitized = sanitizeImageUrl(bestUrl);
     if (!sanitized) return null;
 
-    // Exclude trackers, avatars, icons, badges, banners, and subscription promotional images
+    // Exclude trackers, avatars, icons, badges, banners, company covers, and subscription promotional images
     if (
-      /avatar|gravatar|logo|icon|tracking|badge|emoji|pixel|banner|doubleclick|feedsportal|feedburner|statcounter|1x1|homedelivery|home-delivery|subscription|newspaper|delivery|promot|e-paper|epaper|premium-01|enews-01|homedelivery-01|forum2022|sponsor/i.test(
-        sanitized,
-      ) ||
+      NON_ARTICLE_IMAGE_REGEX.test(sanitized) ||
       /\.(?:ico|svg)(?:\?.*)?$/i.test(sanitized)
     ) {
       return null;
@@ -316,10 +476,7 @@ export function extractArticleContentFromHtml(
 
     const altMatch = tag.match(/\balt\s*=\s*["']([^"']*)["']/i);
     const alt = altMatch?.[1] ? he.decode(altMatch[1]).trim() : undefined;
-    if (
-      alt &&
-      /home delivery|premium|digital newspaper|สมัครรับหนังสือพิมพ์|โฆษณา|sponsor/i.test(alt)
-    ) {
+    if (alt && NON_ARTICLE_ALT_REGEX.test(alt)) {
       return null;
     }
 
@@ -578,12 +735,15 @@ export function extractArticleContentFromHtml(
     }
   }
 
+  const comments = extractCommentsFromHtml(html);
+
   return {
     blocks,
     paragraphs,
     fullText: paragraphs.join('\n\n'),
     images: inArticleImages.slice(0, 10),
     videoUrl,
+    ...(comments.length > 0 ? { comments } : {}),
   };
 }
 
@@ -728,6 +888,7 @@ export const articleContentService = {
         fullText: extracted.fullText,
         images: extracted.images,
         videoUrl: extracted.videoUrl || initialVideoUrl,
+        ...(extracted.comments && extracted.comments.length > 0 ? { comments: extracted.comments } : {}),
         resolvedUrl: targetUrl,
         paragraphCount: extracted.paragraphs.length,
         source: 'network',

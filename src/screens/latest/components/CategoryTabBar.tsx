@@ -1,6 +1,5 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { DrawerActions, useNavigation } from '@react-navigation/native';
 import { UnderlineTabBar } from '../../../components/UnderlineTabBar';
 import { LatestViewModel } from '../types';
 
@@ -10,7 +9,6 @@ interface CategoryTabBarProps {
 }
 
 export function CategoryTabBar({ vm, sticky = true }: CategoryTabBarProps) {
-  const navigation = useNavigation<any>();
   const indicatorColor =
     vm.activeGroupKey === 'all'
       ? vm.colors.primary
@@ -23,14 +21,6 @@ export function CategoryTabBar({ vm, sticky = true }: CategoryTabBarProps) {
     !vm.homePrefs.showHero ||
     !vm.homePrefs.showQuickNav ||
     vm.homePrefs.sectionLayout !== 'hybrid';
-
-  const handleOpenDrawerMenu = () => {
-    try {
-      navigation.dispatch(DrawerActions.openDrawer());
-    } catch {
-      navigation.getParent()?.dispatch(DrawerActions.openDrawer());
-    }
-  };
 
   return (
     <View
@@ -48,7 +38,6 @@ export function CategoryTabBar({ vm, sticky = true }: CategoryTabBarProps) {
         activeKey={vm.activeGroupKey}
         onChange={vm.handleCategoryTabChange}
         indicatorColor={indicatorColor}
-        onPressMenu={handleOpenDrawerMenu}
         onPressCustomize={
           vm.remoteSettings.home_customizer_enabled !== false
             ? () => vm.setIsHomeCustomizerOpen(true)
