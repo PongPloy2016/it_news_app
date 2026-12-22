@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   Alert,
+  AppState,
   LayoutAnimation,
+  Linking,
   Platform,
   Share,
   UIManager,
@@ -10,6 +12,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { analyticsService } from '../../services/analyticsService';
 import { submitAppFeedback } from '../../services/appSettingsService';
 import { getDeviceId } from '../../services/deviceIdService';
+import { DEFAULT_FCM_TOPIC, notificationService } from '../../services/notificationService';
+import { oneSignalService } from '../../services/oneSignalService';
 import { useNews } from '../../store/NewsContext';
 import { SettingsViewModel } from './types';
 
@@ -40,6 +44,7 @@ export function useSettingsViewModel(): SettingsViewModel {
     importBookmarksFromDevice,
     isCloudSyncActive,
     setCloudSyncEnabled,
+    setPushNotificationsEnabled,
     language,
     resolvedLanguage,
     setLanguage,
@@ -48,6 +53,8 @@ export function useSettingsViewModel(): SettingsViewModel {
 
   const [deviceId, setDeviceId] = useState<string>('');
   const [isManualSyncing, setIsManualSyncing] = useState<boolean>(false);
+  const [hasNotificationPermission, setHasNotificationPermission] = useState<boolean>(true);
+  const [isUpdatingNotification, setIsUpdatingNotification] = useState<boolean>(false);
 
   useEffect(() => {
     void analyticsService.logScreenView(t.settings_title, 'SettingsScreen', {
@@ -90,10 +97,76 @@ export function useSettingsViewModel(): SettingsViewModel {
     void getDeviceId().then(setDeviceId);
   }, []);
 
+  useEffect(() => {
+    let isMounted = true;
+    const refreshPermission = async () => {
+      const granted = await notificationService.hasPermission();
+      if (!isMounted) return;
+      setHasNotificationPermission(granted);
+      if (granted && settings.pushNotificationsEnabled !== false) {
+        oneSignalService.setPushSubscriptionEnabled(true);
+        void notificationService.subscribeToTopic(DEFAULT_FCM_TOPIC);
+      }
+    };
+
+    void refreshPermission();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void refreshPermission();
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      sub.remove();
+    };
+  }, [settings.pushNotificationsEnabled]);
+
   const readCount = Object.keys(readArticles).length;
   const historyCount = searchHistory.length;
   const bookmarkCount = Object.keys(bookmarks).length;
   const cacheCount = articles.length;
+
+  const handleOpenSystemNotificationSettings = () => {
+    void Linking.openSettings();
+  };
+
+  const handleTogglePushNotifications = async (enabled: boolean) => {
+    if (isUpdatingNotification) return;
+    setIsUpdatingNotification(true);
+    try {
+      if (enabled) {
+        await oneSignalService.requestPermission(false);
+        const granted = await notificationService.requestPermission();
+        const finalGranted = granted || (await notificationService.hasPermission());
+        setHasNotificationPermission(finalGranted);
+        if (!finalGranted) {
+          setPushNotificationsEnabled(false);
+          oneSignalService.setPushSubscriptionEnabled(false);
+          await notificationService.unsubscribeFromTopic(DEFAULT_FCM_TOPIC);
+          Alert.alert(t.push_notif_permission_title, t.push_notif_permission_msg, [
+            { text: t.btn_cancel, style: 'cancel' },
+            {
+              text: t.btn_open_settings,
+              onPress: () => {
+                void Linking.openSettings();
+              },
+            },
+          ]);
+          return;
+        }
+        setPushNotificationsEnabled(true);
+        oneSignalService.setPushSubscriptionEnabled(true);
+        await notificationService.subscribeToTopic(DEFAULT_FCM_TOPIC);
+      } else {
+        setPushNotificationsEnabled(false);
+        oneSignalService.setPushSubscriptionEnabled(false);
+        await notificationService.unsubscribeFromTopic(DEFAULT_FCM_TOPIC);
+      }
+    } finally {
+      setIsUpdatingNotification(false);
+    }
+  };
 
   const handleManualSync = async () => {
     setIsManualSyncing(true);
@@ -198,6 +271,7 @@ export function useSettingsViewModel(): SettingsViewModel {
     importBookmarksFromDevice,
     isCloudSyncActive,
     setCloudSyncEnabled,
+    setPushNotificationsEnabled,
     language,
     resolvedLanguage,
     setLanguage,
@@ -226,6 +300,10 @@ export function useSettingsViewModel(): SettingsViewModel {
     handleShareDeviceId,
     handleImportBookmarks,
     handleSubmitFeedback,
+    hasNotificationPermission,
+    isUpdatingNotification,
+    handleTogglePushNotifications,
+    handleOpenSystemNotificationSettings,
 
     readCount,
     historyCount,

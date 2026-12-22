@@ -21,6 +21,7 @@ export interface AppSettings {
   linkOpenMode?: LinkOpenMode;
   dataSaverEnabled?: boolean;
   cloudSyncEnabled?: boolean;
+  pushNotificationsEnabled?: boolean;
   language?: LanguageOption;
 }
 

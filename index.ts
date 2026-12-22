@@ -5,7 +5,7 @@ import App from './App';
 
 // Register background message handler for Firebase Cloud Messaging
 getMessaging().setBackgroundMessageHandler(async (remoteMessage) => {
-  console.log('[FCM Background] Message received:', remoteMessage);
+  console.log('[FCM Background] Message received:', remoteMessage.messageId, remoteMessage.data);
 });
 
 // registerRootComponent calls AppRegistry.registerComponent('main', () => App);

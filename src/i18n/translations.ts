@@ -52,6 +52,7 @@ export const translations = {
     badge_quick_lang: '2 ภาษา (TH/EN)',
 
     // Group Categories
+    group_notifications: 'การแจ้งเตือน',
     group_display_lang: 'การแสดงผลและภาษา',
     group_reading: 'การอ่านและประสิทธิภาพ',
     group_sync_storage: 'คลาวด์และพื้นที่จัดเก็บ',
@@ -120,6 +121,23 @@ export const translations = {
     data_saver_desc: 'ปิดการโหลดรูปภาพในหน้ารายการข่าวเพื่อประหยัด 3G/4G/5G และโหลดข่าวรวดเร็วขึ้น',
     ai_reader_title: 'โหมดอ่านแบบ AI (AI Smart Reader)',
     ai_reader_desc: 'แสดงสรุปประเด็นสำคัญและปุ่มอ่านออกเสียง AI ในหน้ารายละเอียดข่าว',
+    push_notif_section_title: 'การแจ้งเตือนข่าวสาร (Notifications)',
+    push_notif_section_sub: 'ควบคุมการรับแจ้งเตือนข่าวด่วนและข่าวอัปเดตอัตโนมัติ',
+    push_notif_title: 'เปิดรับการแจ้งเตือนข่าวใหม่',
+    push_notif_desc: 'รับข่าวเด่นและสรุปข่าวไอทีอัตโนมัติตามรอบเวลา',
+    push_notif_active_desc: 'กำลังเปิดรับแจ้งเตือนข่าวด่วนและข่าวอัปเดตอัตโนมัติ',
+    push_notif_disabled_desc: 'ปิดการแจ้งเตือนชั่วคราว (จะไม่เด้งรบกวนจนกว่าจะเปิดใหม่)',
+    push_notif_os_denied_desc: 'ระบบของเครื่องปิดสิทธิ์การแจ้งเตือนอยู่ กรุณาเปิดในตั้งค่าเครื่อง',
+    push_notif_status_on: 'สถานะ: เปิดใช้งานปกติ',
+    push_notif_status_on_sub: 'พร้อมรับแจ้งเตือนข่าวใหม่และข่าวด่วนทันที',
+    push_notif_status_off: 'สถานะ: ปิดการแจ้งเตือนแล้ว',
+    push_notif_status_off_sub: 'หยุดรับการแจ้งเตือนทั้งหมดชั่วคราว',
+    push_notif_status_denied: 'สถานะ: ยังไม่ได้อนุญาตสิทธิ์จากเครื่อง',
+    push_notif_status_denied_sub: 'กดปุ่มด้านล่างเพื่อเปิดสิทธิ์แจ้งเตือนในการตั้งค่าระบบ',
+    push_notif_system_settings: 'ตั้งค่าเสียงและแบนเนอร์ในระบบ',
+    push_notif_permission_title: 'ไม่ได้รับสิทธิ์แจ้งเตือน',
+    push_notif_permission_msg: 'กรุณาเปิดสิทธิ์แจ้งเตือนในการตั้งค่าระบบของเครื่องเพื่อรับข่าวด่วนครับ',
+    btn_open_settings: 'ไปที่ตั้งค่า',
 
     // Section 6: Cloud Sync
     section_cloud: 'ระบบคลาวด์ (Supabase Cloud Sync)',
@@ -232,6 +250,7 @@ export const translations = {
     badge_quick_lang: '2 Languages',
 
     // Group Categories
+    group_notifications: 'Notifications',
     group_display_lang: 'Display & Language',
     group_reading: 'Reading & Performance',
     group_sync_storage: 'Cloud & Storage',
@@ -300,6 +319,23 @@ export const translations = {
     data_saver_desc: 'Disable feed thumbnails to save mobile data and accelerate loading',
     ai_reader_title: 'AI Smart Reader Mode',
     ai_reader_desc: 'Show bullet points summary and AI speech player on article pages',
+    push_notif_section_title: 'Push Notifications',
+    push_notif_section_sub: 'Manage breaking news and scheduled alert notifications',
+    push_notif_title: 'Receive News Notifications',
+    push_notif_desc: 'Receive scheduled IT news updates automatically',
+    push_notif_active_desc: 'Receiving breaking news and scheduled updates automatically',
+    push_notif_disabled_desc: 'Notifications are paused until you turn them back on',
+    push_notif_os_denied_desc: 'Notifications are blocked by device settings',
+    push_notif_status_on: 'Status: Active',
+    push_notif_status_on_sub: 'Ready to receive breaking news and scheduled alerts',
+    push_notif_status_off: 'Status: Turned Off',
+    push_notif_status_off_sub: 'All push alerts are paused on this device',
+    push_notif_status_denied: 'Status: Permission Disabled',
+    push_notif_status_denied_sub: 'Tap below to allow notifications in your device settings',
+    push_notif_system_settings: 'System Notification & Sound Settings',
+    push_notif_permission_title: 'Notification Permission Required',
+    push_notif_permission_msg: 'Please enable notifications in your device settings to receive news alerts.',
+    btn_open_settings: 'Open Settings',
 
     // Section 6: Cloud Sync
     section_cloud: 'Cloud Backup & Sync',

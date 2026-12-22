@@ -5,17 +5,23 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NewsProvider, useNews } from './src/store/NewsContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { initializeMobileAds } from './src/config/ads';
 import { initInterstitialAd } from './src/services/interstitialService';
 import { crashlyticsService } from './src/services/crashlyticsService';
-import { notificationService } from './src/services/notificationService';
+import {
+  DEFAULT_FCM_TOPIC,
+  notificationService,
+  ParsedNotificationPayload,
+} from './src/services/notificationService';
 import { oneSignalService } from './src/services/oneSignalService';
 import { analyticsService } from './src/services/analyticsService';
 import { inAppUpdateService, CheckUpdateStatus } from './src/services/inAppUpdateService';
 import { ForceUpdateModal } from './src/components/ForceUpdateModal';
+import { InAppNotificationBanner } from './src/components/InAppNotificationBanner';
 import { WelcomeNotificationModal } from './src/components/WelcomeNotificationModal';
 import { FEED_GROUPS } from './src/config/categories';
+import { NewsArticle } from './src/types';
 
 function resolveThaiScreenInfo(route?: { name: string; params?: any }): {
   screenName: string;
@@ -97,12 +103,82 @@ function resolveThaiScreenInfo(route?: { name: string; params?: any }): {
   }
 }
 
+function normalizeArticleUrl(url?: string): string {
+  if (!url) return '';
+  return url.trim().replace(/\/+$/, '').toLowerCase();
+}
+
 function AppShell() {
-  const { colors, isDark, remoteSettings } = useNews();
+  const { colors, isDark, remoteSettings, articles, settings, isHydrated } = useNews();
   const navigationRef = useNavigationContainerRef<any>();
   const routeKeyRef = useRef<string | undefined>(undefined);
+  const articlesRef = useRef<NewsArticle[]>(articles);
+  const pushEnabledRef = useRef<boolean>(settings.pushNotificationsEnabled !== false);
+  const pendingNotificationRef = useRef<ParsedNotificationPayload | null>(null);
   const [updateStatus, setUpdateStatus] = useState<CheckUpdateStatus | null>(null);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [foregroundBanner, setForegroundBanner] = useState<ParsedNotificationPayload | null>(null);
+
+  useEffect(() => {
+    articlesRef.current = articles;
+  }, [articles]);
+
+  useEffect(() => {
+    pushEnabledRef.current = settings.pushNotificationsEnabled !== false;
+  }, [settings.pushNotificationsEnabled]);
+
+  const openNotificationTarget = useCallback(
+    (payload: ParsedNotificationPayload) => {
+      if (!navigationRef.isReady()) {
+        pendingNotificationRef.current = payload;
+        return;
+      }
+
+      const normalizedTargetUrl = normalizeArticleUrl(payload.url);
+      const matched = articlesRef.current.find(
+        (item) =>
+          (payload.articleId && item.id === payload.articleId) ||
+          (normalizedTargetUrl && normalizeArticleUrl(item.link) === normalizedTargetUrl)
+      );
+
+      if (matched) {
+        navigationRef.navigate('Article', {
+          articleId: matched.id,
+          article: matched,
+          articles: articlesRef.current,
+          categoryKey: payload.categoryKey,
+        });
+        return;
+      }
+
+      if (payload.url && /^https?:\/\//i.test(payload.url)) {
+        const syntheticArticle: NewsArticle = {
+          id: payload.articleId || payload.url,
+          title: payload.title,
+          link: payload.url,
+          description: payload.body,
+          imageUrl: payload.imageUrl,
+          videoUrl: payload.videoUrl,
+          author: payload.author,
+          readingTime: 2,
+        };
+        navigationRef.navigate('Article', {
+          articleId: syntheticArticle.id,
+          article: syntheticArticle,
+          categoryKey: payload.categoryKey,
+          categoryLabel: payload.author,
+        });
+        return;
+      }
+
+      if (payload.categoryKey) {
+        navigationRef.navigate('CategoryDetail', {
+          groupKey: payload.categoryKey,
+        });
+      }
+    },
+    [navigationRef]
+  );
 
   useEffect(() => {
     let isMounted = true;
@@ -158,7 +234,24 @@ function AppShell() {
     oneSignalService.initialize();
 
     // Set up FCM foreground & background listeners
-    const unsubscribeNotifications = notificationService.setupListeners();
+    const unsubscribeNotifications = notificationService.setupListeners({
+      onForegroundMessage: (remoteMessage) => {
+        if (!pushEnabledRef.current) return;
+        const payload = notificationService.extractNotificationPayload(remoteMessage);
+        void notificationService.showForegroundNotification(remoteMessage).then((shown) => {
+          if (!shown) {
+            setForegroundBanner(payload);
+          }
+        });
+      },
+      onNotificationOpened: (remoteMessage) => {
+        const payload = notificationService.extractNotificationPayload(remoteMessage);
+        openNotificationTarget(payload);
+      },
+      onLocalNotificationOpened: (payload) => {
+        openNotificationTarget(payload);
+      },
+    });
 
     if (remoteSettings.ads_enabled) {
       void initializeMobileAds().then(() => {
@@ -171,7 +264,32 @@ function AppShell() {
     return () => {
       unsubscribeNotifications();
     };
-  }, [remoteSettings.ads_enabled, remoteSettings.interstitial_ads_enabled]);
+  }, [openNotificationTarget, remoteSettings.ads_enabled, remoteSettings.interstitial_ads_enabled]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+
+    const enabled = settings.pushNotificationsEnabled !== false;
+    const syncFcm = async () => {
+      if (enabled) {
+        await notificationService.requestPermission();
+      }
+      oneSignalService.setPushSubscriptionEnabled(enabled);
+      await notificationService.syncTopicSubscription(enabled, DEFAULT_FCM_TOPIC);
+    };
+
+    void syncFcm();
+
+    const unsubscribeTokenRefresh = notificationService.onTokenRefresh(() => {
+      if (enabled) {
+        void notificationService.subscribeToTopic(DEFAULT_FCM_TOPIC);
+      }
+    });
+
+    return () => {
+      unsubscribeTokenRefresh();
+    };
+  }, [isHydrated, settings.pushNotificationsEnabled]);
   const navigationTheme = {
     ...(isDark ? DarkTheme : DefaultTheme),
     colors: {
@@ -200,6 +318,11 @@ function AppShell() {
               ...info.extraParams,
             });
           }
+          if (pendingNotificationRef.current) {
+            const pending = pendingNotificationRef.current;
+            pendingNotificationRef.current = null;
+            openNotificationTarget(pending);
+          }
         }}
         onStateChange={() => {
           const previousRouteKey = routeKeyRef.current;
@@ -225,6 +348,11 @@ function AppShell() {
         onDismiss={() => setShowUpdateModal(false)}
       />
       {!showUpdateModal && <WelcomeNotificationModal />}
+      <InAppNotificationBanner
+        notification={foregroundBanner}
+        onPress={openNotificationTarget}
+        onDismiss={() => setForegroundBanner(null)}
+      />
     </GestureHandlerRootView>
   );
 }

@@ -42,6 +42,11 @@ export interface SettingsViewModel {
   importBookmarksFromDevice: (deviceId: string) => Promise<{ success: boolean; count: number; error?: string }>;
   isCloudSyncActive: boolean;
   setCloudSyncEnabled: (enabled: boolean) => void;
+  setPushNotificationsEnabled: (enabled: boolean) => void;
+  hasNotificationPermission: boolean;
+  isUpdatingNotification: boolean;
+  handleTogglePushNotifications: (enabled: boolean) => Promise<void>;
+  handleOpenSystemNotificationSettings: () => void;
   language: 'th' | 'en' | 'system';
   resolvedLanguage: 'th' | 'en';
   setLanguage: (lang: 'th' | 'en' | 'system') => void;

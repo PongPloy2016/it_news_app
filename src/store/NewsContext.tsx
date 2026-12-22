@@ -56,6 +56,7 @@ const defaultSettings: AppSettings = {
   linkOpenMode: 'in_app',
   dataSaverEnabled: false,
   cloudSyncEnabled: true,
+  pushNotificationsEnabled: true,
   language: 'system',
 };
 
@@ -99,6 +100,7 @@ interface NewsContextValue {
   setLinkOpenMode: (mode: LinkOpenMode) => void;
   setDataSaverEnabled: (enabled: boolean) => void;
   setCloudSyncEnabled: (enabled: boolean) => void;
+  setPushNotificationsEnabled: (enabled: boolean) => void;
   language: LanguageOption;
   resolvedLanguage: 'th' | 'en';
   setLanguage: (lang: LanguageOption) => void;
@@ -264,6 +266,7 @@ export function NewsProvider({ children }: PropsWithChildren) {
             aiReaderEnabled: cachedSettings.aiReaderEnabled ?? true,
             linkOpenMode: cachedSettings.linkOpenMode ?? 'in_app',
             dataSaverEnabled: cachedSettings.dataSaverEnabled ?? false,
+            pushNotificationsEnabled: cachedSettings.pushNotificationsEnabled ?? true,
             language: cachedSettings.language ?? 'system',
           });
         }
@@ -708,6 +711,8 @@ export function NewsProvider({ children }: PropsWithChildren) {
       setLinkOpenMode: (linkOpenMode) => updateSettings({ ...settings, linkOpenMode }),
       setDataSaverEnabled: (dataSaverEnabled) => updateSettings({ ...settings, dataSaverEnabled }),
       setCloudSyncEnabled: (cloudSyncEnabled) => updateSettings({ ...settings, cloudSyncEnabled }),
+      setPushNotificationsEnabled: (pushNotificationsEnabled) =>
+        updateSettings({ ...settings, pushNotificationsEnabled }),
       language: settings.language ?? 'system',
       resolvedLanguage: resolveLanguage(settings.language),
       setLanguage: (language: LanguageOption) => updateSettings({ ...settings, language }),

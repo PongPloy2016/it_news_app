@@ -15,7 +15,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNews } from '../store/NewsContext';
 import { oneSignalService } from '../services/oneSignalService';
-import { notificationService } from '../services/notificationService';
+import { DEFAULT_FCM_TOPIC, notificationService } from '../services/notificationService';
 
 export const WELCOME_NOTIF_STORAGE_KEY = '@techthainews_has_seen_welcome_notif_v1';
 
@@ -28,7 +28,7 @@ export function WelcomeNotificationModal({
   forceVisible,
   onDismiss,
 }: WelcomeNotificationModalProps) {
-  const { isDark } = useNews();
+  const { isDark, setPushNotificationsEnabled } = useNews();
   const [isVisible, setIsVisible] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -140,8 +140,11 @@ export function WelcomeNotificationModal({
     try {
       await AsyncStorage.setItem(WELCOME_NOTIF_STORAGE_KEY, 'true');
       await oneSignalService.requestPermission(true);
-      if (Platform.OS === 'android') {
-        await notificationService.requestPermission();
+      const granted = await notificationService.requestPermission();
+      if (granted || Platform.OS === 'android') {
+        setPushNotificationsEnabled(true);
+        oneSignalService.setPushSubscriptionEnabled(true);
+        await notificationService.subscribeToTopic(DEFAULT_FCM_TOPIC);
       }
     } catch (err) {
       console.warn('[WelcomeNotificationModal] Request permission error:', err);

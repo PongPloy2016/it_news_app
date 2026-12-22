@@ -5,6 +5,7 @@ import { CloudSyncSection } from './components/CloudSyncSection';
 import { DisplaySection } from './components/DisplaySection';
 import { FeedbackModal } from './components/FeedbackModal';
 import { LinkDeviceModal } from './components/LinkDeviceModal';
+import { NotificationSection } from './components/NotificationSection';
 import { ReadingSection } from './components/ReadingSection';
 import { StorageSection } from './components/StorageSection';
 import { SupportSection } from './components/SupportSection';
@@ -24,7 +25,10 @@ export function SettingsScreen() {
         {/* 1. App Identity Header Banner & Announcement */}
         <BrandHeader vm={vm} />
 
-        {/* 2. Group 1: Display & Language */}
+        {/* 2. Notifications On/Off Section */}
+        <NotificationSection vm={vm} />
+
+        {/* 3. Group 1: Display & Language */}
         <DisplaySection vm={vm} />
 
         {/* 3. Group 2: Reading & Performance */}

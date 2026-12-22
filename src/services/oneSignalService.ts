@@ -74,6 +74,21 @@ export const oneSignalService = {
   },
 
   /**
+   * Opt in or opt out of OneSignal push notifications.
+   */
+  setPushSubscriptionEnabled(enabled: boolean): void {
+    try {
+      if (enabled) {
+        OneSignal.User.pushSubscription.optIn();
+      } else {
+        OneSignal.User.pushSubscription.optOut();
+      }
+    } catch (error) {
+      console.warn('[OneSignalService] setPushSubscriptionEnabled error:', error);
+    }
+  },
+
+  /**
    * Get server-assigned push subscription ID.
    */
   async getPushSubscriptionId(): Promise<string | null> {
