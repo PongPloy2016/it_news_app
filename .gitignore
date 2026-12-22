@@ -13,10 +13,15 @@ expo-env.d.ts
 .kotlin/
 *.orig.*
 *.jks
+*.keystore
 *.p8
 *.p12
 *.key
 *.mobileprovision
+
+# Google Cloud / Play Service Account keys
+techthainews-*.json
+*service-account*.json
 
 # Metro
 .metro-health-check*
@@ -31,6 +36,7 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
 .env*.local
 
 # typescript
@@ -39,3 +45,5 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+.vscode/

@@ -1,9 +1,10 @@
-import { FEED_GROUPS } from '../config/categories';
+import { FEED_GROUPS, FeedGroup } from '../config/categories';
 import { MAX_CONCURRENT_FEEDS } from '../config/constants';
 import { FeedSource } from '../config/feeds';
 import { fetchAndParseFeed } from '../data/rss';
 import { dedupeAndSortArticles } from '../data/rss/dedupe';
 import { NewsArticle } from '../types';
+import { isThaiMojibake, repairMojibakeArticles } from '../utils/content';
 
 type QueueTask = {
   feed: FeedSource;
@@ -17,9 +18,33 @@ class FeedServiceQueue {
   private activeCount: number = 0;
   private concurrency: number = MAX_CONCURRENT_FEEDS;
   private cache: Map<string, { articles: NewsArticle[]; timestamp: number }> = new Map();
+  private articleMap: Map<string, NewsArticle> = new Map();
+  private feedGroups: FeedGroup[] = FEED_GROUPS;
 
   constructor(concurrency: number = MAX_CONCURRENT_FEEDS) {
     this.concurrency = concurrency;
+  }
+
+  registerArticles(articles: NewsArticle[]): void {
+    for (const a of articles) {
+      if (a && a.id) {
+        this.articleMap.set(a.id, a);
+      }
+    }
+  }
+
+  getArticleById(id: string): NewsArticle | undefined {
+    return this.articleMap.get(id);
+  }
+
+  setFeedGroups(groups: FeedGroup[]): void {
+    if (groups && groups.length > 0) {
+      this.feedGroups = groups;
+    }
+  }
+
+  getFeedGroups(): FeedGroup[] {
+    return this.feedGroups;
   }
 
   /**
@@ -46,10 +71,14 @@ class FeedServiceQueue {
       ];
     }
 
-    // Check memory cache within 5 minutes
+    // Check memory cache within 5 minutes (skip if contaminated with mojibake)
     const cached = this.cache.get(feed.key);
     if (cached && Date.now() - cached.timestamp < 5 * 60 * 1000) {
-      return cached.articles;
+      if (cached.articles.some((a) => isThaiMojibake(a.title))) {
+        this.cache.delete(feed.key);
+      } else {
+        return cached.articles;
+      }
     }
 
     return new Promise<NewsArticle[]>((resolve, reject) => {
@@ -74,13 +103,17 @@ class FeedServiceQueue {
     aggregateFeed: FeedSource,
     priority: number = 0,
   ): Promise<NewsArticle[]> {
-    // Check memory cache within 3 minutes
+    // Check memory cache within 3 minutes (skip if contaminated with mojibake)
     const cached = this.cache.get(aggregateFeed.key);
     if (cached && Date.now() - cached.timestamp < 3 * 60 * 1000) {
-      return cached.articles;
+      if (cached.articles.some((a) => isThaiMojibake(a.title))) {
+        this.cache.delete(aggregateFeed.key);
+      } else {
+        return cached.articles;
+      }
     }
 
-    const group = FEED_GROUPS.find((g) => g.sources.some((s) => s.key === aggregateFeed.key));
+    const group = this.feedGroups.find((g) => g.sources.some((s) => s.key === aggregateFeed.key));
     const childSources = (group?.sources ?? []).filter(
       (s) => s.type !== 'aggregate' && s.type !== 'html',
     );
@@ -115,8 +148,12 @@ class FeedServiceQueue {
     }
 
     // Deduplicate and sort by publishedMillis descending (newest first)
-    const sorted = dedupeAndSortArticles(mergedArticles);
+    let sorted = dedupeAndSortArticles(mergedArticles);
+    if (sorted.some((a) => isThaiMojibake(a.title))) {
+      sorted = await repairMojibakeArticles(sorted);
+    }
 
+    this.registerArticles(sorted);
     this.cache.set(aggregateFeed.key, { articles: sorted, timestamp: Date.now() });
     return sorted;
   }
@@ -145,6 +182,18 @@ class FeedServiceQueue {
           // ignore fallback error
         }
       }
+      if (task.feed.key.endsWith('-weather')) {
+        const WEATHER_KEYWORDS =
+          /ฝน|น้ำท่วม|พายุ|อากาศ|pm2\.5|tmd|อุตุนิยมวิทยา|ภัยพิบัติ|สภาพอากาศ|แผ่นดินไหว|คลื่นลม|ลมหนาว|อุณหภูมิ|ดีเปรสชัน|มรสุม|ลูกเห็บ|แล้ง|อุทกภัย|หมอก/i;
+        const weatherOnly = articles.filter((a) =>
+          WEATHER_KEYWORDS.test(`${a.title} ${a.description || ''}`),
+        );
+        if (weatherOnly.length > 0) {
+          articles = weatherOnly;
+        }
+      }
+
+      this.registerArticles(articles);
       this.cache.set(task.feed.key, { articles, timestamp: Date.now() });
       task.resolve(articles);
     } catch (err) {
@@ -154,6 +203,7 @@ class FeedServiceQueue {
           const fallbackUrl = `https://news.google.com/rss/search?q=site:${domain}&hl=th&gl=TH&ceid=TH:th`;
           const fallbackArticles = await fetchAndParseFeed(fallbackUrl);
           if (fallbackArticles.length > 0) {
+            this.registerArticles(fallbackArticles);
             this.cache.set(task.feed.key, { articles: fallbackArticles, timestamp: Date.now() });
             task.resolve(fallbackArticles);
             return;
@@ -185,7 +235,7 @@ class FeedServiceQueue {
     }
     this.cache.delete(key);
     if (key.startsWith('all:')) {
-      const group = FEED_GROUPS.find((g) => g.sources.some((s) => s.key === key));
+      const group = this.feedGroups.find((g) => g.sources.some((s) => s.key === key));
       if (group) {
         for (const s of group.sources) {
           this.cache.delete(s.key);

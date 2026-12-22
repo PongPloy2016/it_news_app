@@ -4,6 +4,8 @@ export type SpeechRate = 0.9 | 1.1 | 1.35;
 
 export interface SpeechOptions {
   rate?: SpeechRate;
+  language?: string;
+  pitch?: number;
   onStart?: () => void;
   onDone?: () => void;
   onStopped?: () => void;
@@ -153,8 +155,9 @@ export function speakArticleText(text: string, options?: SpeechOptions): void {
   const currentSession = ++activeSpeechSessionId;
   isSessionActive = true;
   const isThai = isThaiText(text);
-  const lang = isThai ? 'th-TH' : 'en-US';
+  const lang = options?.language || (isThai ? 'th-TH' : 'en-US');
   const rate = options?.rate ?? 1.0;
+  const pitch = options?.pitch ?? 1.0;
 
   activeSpeechCallback = () => {
     isSessionActive = false;
@@ -197,7 +200,7 @@ export function speakArticleText(text: string, options?: SpeechOptions): void {
 
       Speech.speak(chunk, {
         language: lang,
-        pitch: 1.0,
+        pitch,
         rate: rate,
         onDone: () => {
           if (currentSession !== activeSpeechSessionId) return;

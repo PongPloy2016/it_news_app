@@ -1,41 +1,68 @@
 {
   "expo": {
-    "name": "TechThaiNews",
+    "name": "Thailand News - ข่าวไทย",
     "slug": "techthainews",
-    "version": "1.0.0",
+    "version": "1.0.9",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0B132B"
+    },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.pongploydev.technewsth.app",
+      "buildNumber": "12",
+      "googleServicesFile": "./GoogleService-Info.plist"
     },
     "android": {
       "package": "com.pongploydev.technewsth.app",
+      "largeHeap": true,
       "adaptiveIcon": {
         "backgroundColor": "#0B132B",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
+      "splash": {
+        "image": "./assets/splash-icon.png",
+        "resizeMode": "contain",
+        "backgroundColor": "#0B132B"
+      },
+      "versionCode": 16,
+      "googleServicesFile": "./google-services.json",
       "predictiveBackGestureEnabled": false,
-      "googleServicesFile": "./android/app/google-services.json"
+      "usesCleartextTraffic": true,
+      "permissions": [
+        "com.google.android.gms.permission.AD_ID",
+        "android.permission.POST_NOTIFICATIONS"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      [
+        "onesignal-expo-plugin",
+        {
+          "mode": "development"
+        }
+      ],
+      "@react-native-firebase/app",
+      "@react-native-firebase/crashlytics",
+      "@react-native-firebase/messaging",
+      "@react-native-firebase/analytics",
       "expo-font",
+      "./plugins/withAndroidNativeExtras",
       [
         "react-native-google-mobile-ads",
         {
-          "androidAppId": "ca-app-pub-7617756372558825~3760194254",
+          "androidAppId": "ca-app-pub-4252101594093237~5088377311",
           "iosAppId": "ca-app-pub-3940256099942544~1458695864"
         }
       ]
     ]
-  },
-  "react-native-google-mobile-ads": {
-    "android_app_id": "ca-app-pub-7617756372558825~3760194254",
-    "ios_app_id": "ca-app-pub-3940256099942544~1458695864"
   }
 }
