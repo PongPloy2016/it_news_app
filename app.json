@@ -36,7 +36,8 @@
       "predictiveBackGestureEnabled": false,
       "usesCleartextTraffic": true,
       "permissions": [
-        "com.google.android.gms.permission.AD_ID"
+        "com.google.android.gms.permission.AD_ID",
+        "android.permission.POST_NOTIFICATIONS"
       ]
     },
     "web": {
@@ -54,6 +55,7 @@
       "@react-native-firebase/messaging",
       "@react-native-firebase/analytics",
       "expo-font",
+      "./plugins/withAndroidNativeExtras",
       [
         "react-native-google-mobile-ads",
         {

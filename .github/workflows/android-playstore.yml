@@ -1,0 +1,182 @@
+name: Android Build & Play Store Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      track:
+        description: 'Google Play Track to upload to'
+        required: true
+        default: 'internal'
+        type: choice
+        options:
+          - internal
+          - alpha
+          - beta
+          - production
+      release_status:
+        description: 'Google Play Release Status'
+        required: true
+        default: 'completed'
+        type: choice
+        options:
+          - completed
+          - draft
+          - inProgress
+          - halted
+      version_code_override:
+        description: 'Optional Android versionCode override (leave blank to use app.json)'
+        required: false
+        default: ''
+        type: string
+      skip_play_upload:
+        description: 'Build signed .aab artifact only (skip Google Play upload)'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: android-playstore-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy-android:
+    name: Build Signed AAB & Upload to Play Store
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle caching
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Create .env from GitHub Secrets
+        env:
+          EXPO_PUBLIC_RSS_FEED_URL: ${{ secrets.EXPO_PUBLIC_RSS_FEED_URL }}
+          EXPO_PUBLIC_RSS_PROXY_URL: ${{ secrets.EXPO_PUBLIC_RSS_PROXY_URL }}
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          cat <<EOF > .env
+          EXPO_PUBLIC_RSS_FEED_URL=${EXPO_PUBLIC_RSS_FEED_URL:-https://www.blognone.com/atom.xml}
+          EXPO_PUBLIC_RSS_PROXY_URL=${EXPO_PUBLIC_RSS_PROXY_URL}
+          EXPO_PUBLIC_SUPABASE_URL=${EXPO_PUBLIC_SUPABASE_URL}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY=${EXPO_PUBLIC_SUPABASE_ANON_KEY}
+          EOF
+
+      - name: Resolve version info (and apply optional versionCode override)
+        id: version_info
+        env:
+          VERSION_CODE_OVERRIDE: ${{ inputs.version_code_override }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const appJson = JSON.parse(fs.readFileSync("app.json", "utf8"));
+            const override = process.env.VERSION_CODE_OVERRIDE?.trim();
+            if (override) {
+              const parsed = Number.parseInt(override, 10);
+              if (!Number.isInteger(parsed) || parsed <= 0) {
+                console.error("Invalid version_code_override:", override);
+                process.exit(1);
+              }
+              appJson.expo.android.versionCode = parsed;
+              fs.writeFileSync("app.json", JSON.stringify(appJson, null, 2) + "\n");
+            }
+            const versionName = appJson.expo.version;
+            const versionCode = appJson.expo.android.versionCode;
+            const out = process.env.GITHUB_OUTPUT;
+            fs.appendFileSync(out, `version_name=${versionName}\n`);
+            fs.appendFileSync(out, `version_code=${versionCode}\n`);
+            console.log(`Building Android v${versionName} (versionCode ${versionCode})`);
+          '
+
+      - name: Generate Android native project (Expo Prebuild)
+        env:
+          CI: 'true'
+          NODE_ENV: production
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Decode Android upload keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_STORE_PASSWORD" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::error::Missing Android signing secrets. Set ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS, ANDROID_STORE_PASSWORD, and ANDROID_KEY_PASSWORD in GitHub Secrets."
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > android/app/upload.keystore
+
+      - name: Build signed Android App Bundle (.aab)
+        env:
+          NODE_ENV: production
+          GRADLE_OPTS: -Xmx4096m -XX:MaxMetaspaceSize=1024m -XX:+UseG1GC
+          MYAPP_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          MYAPP_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          MYAPP_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew bundleRelease \
+            -x lint \
+            -x lintVitalAnalyzeRelease \
+            -PMYAPP_UPLOAD_STORE_FILE=upload.keystore \
+            -PMYAPP_UPLOAD_KEY_ALIAS="$MYAPP_UPLOAD_KEY_ALIAS" \
+            -PMYAPP_UPLOAD_STORE_PASSWORD="$MYAPP_UPLOAD_STORE_PASSWORD" \
+            -PMYAPP_UPLOAD_KEY_PASSWORD="$MYAPP_UPLOAD_KEY_PASSWORD"
+
+      - name: Upload AAB build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: techthainews-v${{ steps.version_info.outputs.version_name }}-vc${{ steps.version_info.outputs.version_code }}
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 14
+
+      - name: Verify Google Play Service Account secret
+        if: ${{ inputs.skip_play_upload != true }}
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::error::Missing GOOGLE_PLAY_SERVICE_ACCOUNT_JSON secret. Add it in GitHub Secrets or run with skip_play_upload=true."
+            exit 1
+          fi
+
+      - name: Upload AAB to Google Play Store
+        if: ${{ inputs.skip_play_upload != true }}
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.pongploydev.technewsth.app
+          releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
+          track: ${{ inputs.track || 'internal' }}
+          status: ${{ inputs.release_status || 'completed' }}
+          releaseName: v${{ steps.version_info.outputs.version_name }} (${{ steps.version_info.outputs.version_code }})
+
+      - name: Cleanup sensitive files
+        if: always()
+        run: rm -f android/app/upload.keystore .env
