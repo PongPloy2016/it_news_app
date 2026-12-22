@@ -173,7 +173,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.pongploydev.technewsth.app
           releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
-          track: ${{ inputs.track || 'internal' }}
+          tracks: ${{ inputs.track || 'internal' }}
           status: ${{ inputs.release_status || 'completed' }}
           releaseName: v${{ steps.version_info.outputs.version_name }} (${{ steps.version_info.outputs.version_code }})
 

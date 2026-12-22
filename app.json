@@ -31,7 +31,7 @@
         "resizeMode": "contain",
         "backgroundColor": "#0B132B"
       },
-      "versionCode": 17,
+      "versionCode": 18,
       "googleServicesFile": "./google-services.json",
       "predictiveBackGestureEnabled": false,
       "usesCleartextTraffic": true,
