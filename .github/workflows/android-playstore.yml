@@ -2,20 +2,28 @@ name: Android Build & Play Store Release
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches:
+      - main
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+      - 'scripts/**'
+      - 'supabase/**'
+      - '.gitignore'
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       track:
         description: 'Google Play Track to upload to'
         required: true
-        default: 'internal'
+        default: 'production'
         type: choice
         options:
+          - production
           - internal
           - alpha
           - beta
-          - production
       release_status:
         description: 'Google Play Release Status'
         required: true
@@ -86,30 +94,36 @@ jobs:
           EXPO_PUBLIC_SUPABASE_ANON_KEY=${EXPO_PUBLIC_SUPABASE_ANON_KEY}
           EOF
 
-      - name: Resolve version info (and apply optional versionCode override)
+      - name: Resolve version info (auto-bump versionCode to avoid duplicates)
         id: version_info
         env:
           VERSION_CODE_OVERRIDE: ${{ inputs.version_code_override }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           node -e '
             const fs = require("fs");
             const appJson = JSON.parse(fs.readFileSync("app.json", "utf8"));
             const override = process.env.VERSION_CODE_OVERRIDE?.trim();
+            const runNumber = Number.parseInt(process.env.RUN_NUMBER || "1", 10);
+            const currentCode = Number(appJson.expo.android.versionCode) || 1;
+            let finalCode;
             if (override) {
               const parsed = Number.parseInt(override, 10);
               if (!Number.isInteger(parsed) || parsed <= 0) {
                 console.error("Invalid version_code_override:", override);
                 process.exit(1);
               }
-              appJson.expo.android.versionCode = parsed;
-              fs.writeFileSync("app.json", JSON.stringify(appJson, null, 2) + "\n");
+              finalCode = parsed;
+            } else {
+              finalCode = Math.max(currentCode, 18 + runNumber);
             }
+            appJson.expo.android.versionCode = finalCode;
+            fs.writeFileSync("app.json", JSON.stringify(appJson, null, 2) + "\n");
             const versionName = appJson.expo.version;
-            const versionCode = appJson.expo.android.versionCode;
             const out = process.env.GITHUB_OUTPUT;
             fs.appendFileSync(out, `version_name=${versionName}\n`);
-            fs.appendFileSync(out, `version_code=${versionCode}\n`);
-            console.log(`Building Android v${versionName} (versionCode ${versionCode})`);
+            fs.appendFileSync(out, `version_code=${finalCode}\n`);
+            console.log(`Building Android v${versionName} (versionCode ${finalCode}, run #${runNumber})`);
           '
 
       - name: Generate Android native project (Expo Prebuild)
@@ -173,7 +187,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.pongploydev.technewsth.app
           releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
-          tracks: ${{ inputs.track || 'internal' }}
+          tracks: ${{ inputs.track || 'production' }}
           status: ${{ inputs.release_status || 'completed' }}
           releaseName: v${{ steps.version_info.outputs.version_name }} (${{ steps.version_info.outputs.version_code }})
 

@@ -49,23 +49,20 @@ base64 -i android/app/upload.keystore | tr -d '\n' | pbcopy
 
 ## ขั้นตอนที่ 3: วิธีสั่ง Build & อัปโหลดขึ้น Play Store
 
-> **สำคัญ:** ทุกครั้งที่จะอัปโหลดเวอร์ชันใหม่ขึ้น Play Store ต้องให้ค่า `expo.android.versionCode` ใน `app.json` **มากกว่าเวอร์ชันล่าสุดบน Play Console เสมอ** (หรือใส่ค่าใหม่ในช่อง `version_code_override` ตอนกดรันมือ)
+> **จัดการ `versionCode` อัตโนมัติ:** Workflow จะคำนวณ `versionCode = max(app.json, 18 + github.run_number)` ให้อัตโนมัติทุกรอบ เพื่อไม่ให้ซ้ำกับเวอร์ชันเดิมบน Play Console (หรือใส่เลขเองในช่อง `version_code_override` ตอนกดรันมือได้)
 
-### วิธีที่ 1: กดรันเองบน GitHub (แนะนำ — เลือก Track ได้)
+### วิธีที่ 1: อัตโนมัติเมื่อ Push / Merge เข้า `main` (แนะนำ)
+- ทุกครั้งที่มีการ `push` หรือ Merge PR เข้า branch **`main`** (ที่มีการแก้ไขโค้ดแอป ไม่นับแก้เฉพาะ `docs/`, `README.md`, `scripts/`, `supabase/`)
+- GitHub Actions จะทำงานอัตโนมัติ: `typecheck` -> `expo prebuild` -> `bundleRelease` -> อัปโหลด `.aab` ขึ้น **`production`** ทันที
+
+### วิธีที่ 2: กดรันเองบน GitHub (เลือก Track ได้)
 1. ไปที่แท็บ **Actions** บน GitHub -> เลือก **Android Build & Play Store Release**
 2. กด **Run workflow**
-3. เลือก Branch ที่ต้องการ (เช่น `main` หรือ branch ปัจจุบัน)
-4. เลือก:
-   - `track`: `internal` (แนะนำเทสต์ก่อน) / `alpha` / `beta` / `production`
-   - `release_status`: `completed` (ปล่อยเข้า track ทันที) หรือ `draft` (อัปขึ้นเป็นฉบับร่างไว้กดปล่อยเองใน Play Console)
-   - `version_code_override`: เว้นว่างเพื่อใช้ค่าจาก `app.json` หรือพิมพ์เลขใหม่ (เช่น `17`)
+3. เลือก Branch ที่ต้องการ (เช่น `main`) และเลือก:
+   - `track`: `production` (ค่าเริ่มต้น) / `internal` / `alpha` / `beta`
+   - `release_status`: `completed` หรือ `draft`
+   - `version_code_override`: เว้นว่างเพื่อใช้ค่าอัตโนมัติ หรือพิมพ์เลขที่ต้องการเอง
    - `skip_play_upload`: ติ๊ก `true` หากต้องการทดสอบ build แล้วโหลดไฟล์ `.aab` จาก GitHub Artifacts อย่างเดียวโดยยังไม่ส่งขึ้น Play Store
 
-### วิธีที่ 2: สั่งอัตโนมัติด้วยการ Push Tag
-1. อัปเดต `version` และ `android.versionCode` ใน `app.json` แล้ว commit
-2. สร้างและ push tag ที่ขึ้นต้นด้วย `v`:
-   ```bash
-   git tag v1.0.10
-   git push origin v1.0.10
-   ```
-3. GitHub Actions จะ build `.aab` และอัปโหลดขึ้น Track **`internal`** ให้อัตโนมัติ (สามารถ Promote จาก Internal -> Production ใน Play Console ได้เลย)
+### วิธีที่ 3: สั่งด้วยการสร้าง GitHub Release
+เมื่อกด **Publish release** บนหน้า GitHub Releases Workflow จะทำงานและอัปโหลดขึ้น Track **`production`** ให้อัตโนมัติเช่นกันครับ
