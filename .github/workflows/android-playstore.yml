@@ -17,13 +17,13 @@ on:
       track:
         description: 'Google Play Track to upload to'
         required: true
-        default: 'production'
+        default: 'internal'
         type: choice
         options:
-          - production
           - internal
           - alpha
           - beta
+          - production
       release_status:
         description: 'Google Play Release Status'
         required: true
@@ -187,7 +187,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.pongploydev.technewsth.app
           releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
-          tracks: ${{ inputs.track || 'production' }}
+          tracks: ${{ inputs.track || 'internal' }}
           status: ${{ inputs.release_status || 'completed' }}
           releaseName: v${{ steps.version_info.outputs.version_name }} (${{ steps.version_info.outputs.version_code }})
 
