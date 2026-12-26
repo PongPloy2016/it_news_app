@@ -1,12 +1,14 @@
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { normalizeVideoEmbedUrl } from '../utils/content';
 
 interface Props {
   videoUrl: string;
+  autoPlay?: boolean;
+  style?: StyleProp<ViewStyle>;
 }
 
-export function ArticleVideoPlayer({ videoUrl }: Props) {
+export function ArticleVideoPlayer({ videoUrl, autoPlay = false, style }: Props) {
   const embedUrl = normalizeVideoEmbedUrl(videoUrl);
   const isYouTube = /youtube(?:-nocookie)?\.com|youtu\.be/i.test(embedUrl);
   const isDirectVideo =
@@ -16,7 +18,7 @@ export function ArticleVideoPlayer({ videoUrl }: Props) {
     embedUrl.includes('.m3u8');
 
   const finalSrc = isYouTube
-    ? `${embedUrl}${embedUrl.includes('?') ? '&' : '?'}playsinline=1&rel=0&modestbranding=1&enablejsapi=1`
+    ? `${embedUrl}${embedUrl.includes('?') ? '&' : '?'}playsinline=1&rel=0&modestbranding=1&enablejsapi=1${autoPlay ? '&autoplay=1' : ''}`
     : embedUrl;
 
   const htmlContent = `
@@ -56,7 +58,7 @@ export function ArticleVideoPlayer({ videoUrl }: Props) {
     <div class="wrapper">
       ${
         isDirectVideo
-          ? `<video src="${embedUrl}" controls playsinline autoplay style="width:100%;height:100%;object-fit:contain;background:#000;"></video>`
+          ? `<video src="${embedUrl}" controls playsinline ${autoPlay ? 'autoplay' : ''} style="width:100%;height:100%;object-fit:contain;background:#000;"></video>`
           : `<iframe
               src="${finalSrc}"
               referrerpolicy="strict-origin-when-cross-origin"
@@ -71,7 +73,7 @@ export function ArticleVideoPlayer({ videoUrl }: Props) {
 `;
 
   return (
-    <View style={styles.playerWrapper}>
+    <View style={[styles.playerWrapper, style]}>
       <WebView
         originWhitelist={['*']}
         source={{

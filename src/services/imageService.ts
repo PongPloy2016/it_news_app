@@ -291,6 +291,20 @@ const FETCH_HEADERS = {
 
 export const imageService = {
   /**
+   * Persist a discovered article videoUrl (e.g. from ArticleDetail full-content extraction)
+   * into the shared metadata cache so Home and category lists surface it immediately.
+   */
+  recordArticleVideoUrl(link?: string, videoUrl?: string, articleId?: string): void {
+    if (!videoUrl) return;
+    if (link) {
+      upsertImageMetaCache(link, { videoUrl });
+    }
+    if (articleId && articleId !== link) {
+      upsertImageMetaCache(articleId, { videoUrl });
+    }
+  },
+
+  /**
    * Apply any cached imageUrl / resolvedUrl / videoUrl to articles immediately (avoids re-fetching API/HTML)
    */
   async applyCachedMetadata(articles: NewsArticle[]): Promise<NewsArticle[]> {

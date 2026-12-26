@@ -72,7 +72,7 @@ export function HomeCustomizerModal({ vm }: HomeCustomizerModalProps) {
   ];
 
   const widgetOptions: {
-    key: 'showTicker' | 'showHero' | 'showQuickNav';
+    key: 'showTicker' | 'showHero' | 'showVideos' | 'showQuickNav';
     icon: keyof typeof MaterialCommunityIcons.glyphMap;
     accent: string;
     title: string;
@@ -97,13 +97,22 @@ export function HomeCustomizerModal({ vm }: HomeCustomizerModalProps) {
         : 'การ์ดภาพใหญ่เรื่องเด่น และอันดับข่าวฮิต',
     },
     {
+      key: 'showVideos',
+      icon: 'play-circle',
+      accent: '#EF4444',
+      title: isEn ? 'Video News Showcase' : 'วิดีโอข่าวแนะนำ (Video News)',
+      subtitle: isEn
+        ? 'Watch news clips directly from the Home screen'
+        : 'รวมข่าวที่มีคลิปวิดีโอ กดเล่นได้ทันทีบนหน้าแรก',
+    },
+    {
       key: 'showQuickNav',
       icon: 'compass-outline',
       accent: colors.primary,
       title: isEn ? 'Quick Topic Jump Bar' : 'แถบทางลัดข้ามหมวดหมู่',
       subtitle: isEn
         ? 'One-tap jump pills to each category section'
-        : 'ปุ่มลัดเลื่อนไปยังหมวดหมู่ต่างๆ ทันที',
+        : 'การ์ดภาพทางลัดเลื่อนไปยังหมวดหมู่ต่างๆ ทันที',
     },
   ];
 

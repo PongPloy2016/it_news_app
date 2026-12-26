@@ -24,6 +24,7 @@ export const DEFAULT_HOME_PREFERENCES: HomePreferences = {
   sectionLayout: 'hybrid',
   showTicker: true,
   showHero: true,
+  showVideos: true,
   showQuickNav: true,
   hiddenCategories: [],
 };
@@ -90,6 +91,7 @@ export function useLatestViewModel(): LatestViewModel {
                 : 'hybrid',
             showTicker: savedPrefs.showTicker ?? true,
             showHero: savedPrefs.showHero ?? true,
+            showVideos: savedPrefs.showVideos ?? true,
             showQuickNav: savedPrefs.showQuickNav ?? true,
             hiddenCategories: Array.isArray(savedPrefs.hiddenCategories)
               ? savedPrefs.hiddenCategories
@@ -136,7 +138,7 @@ export function useLatestViewModel(): LatestViewModel {
   }, [persistHomePrefs]);
 
   const toggleHomeWidget = useCallback(
-    (key: 'showTicker' | 'showHero' | 'showQuickNav') => {
+    (key: 'showTicker' | 'showHero' | 'showVideos' | 'showQuickNav') => {
       persistHomePrefs((prev) => ({ ...prev, [key]: !prev[key] }));
     },
     [persistHomePrefs],
@@ -359,7 +361,37 @@ export function useLatestViewModel(): LatestViewModel {
     };
   }, [feedGroups]);
 
-  // Enrich home articles without images with real OpenGraph thumbnails from web
+  // Listen for live video discoveries from ArticleDetailItem so Home updates immediately
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener(
+      'ARTICLE_VIDEO_DISCOVERED',
+      (payload?: { id?: string; link?: string; videoUrl?: string }) => {
+        if (!payload?.videoUrl) return;
+        const { id, link, videoUrl } = payload;
+        setCategorySections((prev) => {
+          let changed = false;
+          const next: Record<string, NewsArticle[]> = {};
+          for (const [k, list] of Object.entries(prev)) {
+            next[k] = list.map((item) => {
+              if ((item.id === id || (link && item.link === link)) && !item.videoUrl) {
+                changed = true;
+                return { ...item, videoUrl };
+              }
+              return item;
+            });
+          }
+          if (changed) {
+            void articleRepository.saveCachedCategoryArticles(next);
+            return next;
+          }
+          return prev;
+        });
+      },
+    );
+    return () => sub.remove();
+  }, []);
+
+  // Enrich home articles without images with real OpenGraph thumbnails & video metadata from web
   useEffect(() => {
     const visibleNeedImages: NewsArticle[] = [];
     const remainingNeedImages: NewsArticle[] = [];
@@ -393,9 +425,18 @@ export function useLatestViewModel(): LatestViewModel {
         for (const [k, list] of Object.entries(prev)) {
           next[k] = list.map((item) => {
             const enriched = updatedMap.get(item.id);
-            if (enriched && enriched.imageUrl && enriched.imageUrl !== item.imageUrl) {
+            if (!enriched) return item;
+            const nextImg = enriched.imageUrl && enriched.imageUrl !== item.imageUrl ? enriched.imageUrl : item.imageUrl;
+            const nextVideo = enriched.videoUrl && enriched.videoUrl !== item.videoUrl ? enriched.videoUrl : item.videoUrl;
+            const nextLink = enriched.link && enriched.link !== item.link ? enriched.link : item.link;
+            if (nextImg !== item.imageUrl || nextVideo !== item.videoUrl || nextLink !== item.link) {
               hasChange = true;
-              return { ...item, imageUrl: enriched.imageUrl };
+              return {
+                ...item,
+                link: nextLink,
+                ...(nextImg ? { imageUrl: nextImg } : {}),
+                ...(nextVideo ? { videoUrl: nextVideo } : {}),
+              };
             }
             return item;
           });
@@ -457,19 +498,25 @@ export function useLatestViewModel(): LatestViewModel {
             if (Object.keys(fresh).length > 0) {
               setCategorySections((prev) => {
                 const activeKeySet = new Set(feedGroups.map((g) => g.key));
-                const prevKnown = new Map(
-                  Object.values(prev)
-                    .flat()
-                    .filter((a) => a.imageUrl)
-                    .map((a) => [a.id, a.imageUrl]),
+                const prevFlat = Object.values(prev).flat();
+                const prevKnownImages = new Map(
+                  prevFlat.filter((a) => a.imageUrl).map((a) => [a.id, a.imageUrl]),
+                );
+                const prevKnownVideos = new Map(
+                  prevFlat.filter((a) => a.videoUrl).map((a) => [a.id, a.videoUrl]),
                 );
                 const preserved: Record<string, NewsArticle[]> = {};
                 for (const [k, list] of Object.entries(fresh)) {
                   if (activeKeySet.has(k)) {
-                    preserved[k] = list.map((a) => ({
-                      ...a,
-                      imageUrl: a.imageUrl ?? prevKnown.get(a.id),
-                    }));
+                    preserved[k] = list.map((a) => {
+                      const videoUrl = a.videoUrl ?? prevKnownVideos.get(a.id);
+                      const imageUrl = a.imageUrl ?? prevKnownImages.get(a.id);
+                      return {
+                        ...a,
+                        ...(imageUrl ? { imageUrl } : {}),
+                        ...(videoUrl ? { videoUrl } : {}),
+                      };
+                    });
                   }
                 }
                 void articleRepository.saveCachedCategoryArticles(preserved, Array.from(activeKeySet));
@@ -649,6 +696,16 @@ export function useLatestViewModel(): LatestViewModel {
     );
   }, [categorySections, heroIds, visibleHomeKeySet]);
 
+  const videoArticles = useMemo(() => {
+    return homeSectionsService.getVideoArticles(
+      categorySections,
+      feedGroups,
+      visibleHomeKeySet,
+      12,
+      resolvedLanguage,
+    );
+  }, [categorySections, feedGroups, visibleHomeKeySet, resolvedLanguage]);
+
   const tickerArticles = useMemo(() => {
     const visibleSections: Record<string, NewsArticle[]> = {};
     for (const [k, list] of Object.entries(categorySections)) {
@@ -718,7 +775,7 @@ export function useLatestViewModel(): LatestViewModel {
     );
   }, [activeGroupKey, selectedFeed.type, selectedFeedKey, activeGroup]);
 
-  // Derived Category Hero, Highlight, Ticker for "ทั้งหมด (All)" of each category
+  // Derived Category Hero, Highlight, Video, Ticker for "ทั้งหมด (All)" of each category
   const categoryHeroArticles = useMemo(() => {
     if (!isAggregateFeed) return [];
     const catArticles = articles.length > 0 ? articles : (categorySections[activeGroupKey] || []);
@@ -739,6 +796,18 @@ export function useLatestViewModel(): LatestViewModel {
     const catArticles = articles.length > 0 ? articles : (categorySections[activeGroupKey] || []);
     return catArticles.filter((a) => !categoryHeroIds.has(a.id)).slice(0, 12);
   }, [isAggregateFeed, articles, categorySections, activeGroupKey, categoryHeroIds]);
+
+  const categoryVideoArticles = useMemo(() => {
+    if (!isAggregateFeed || !activeGroupKey) return [];
+    const catArticles = articles.length > 0 ? articles : (categorySections[activeGroupKey] || []);
+    return homeSectionsService.getVideoArticles(
+      { [activeGroupKey]: catArticles },
+      feedGroups,
+      undefined,
+      8,
+      resolvedLanguage,
+    );
+  }, [isAggregateFeed, activeGroupKey, articles, categorySections, feedGroups, resolvedLanguage]);
 
   const categoryTickerArticles = useMemo(() => {
     if (!isAggregateFeed) return [];
@@ -818,9 +887,11 @@ export function useLatestViewModel(): LatestViewModel {
     loadingStageText,
     heroArticles,
     highlightArticles,
+    videoArticles,
     tickerArticles,
     categoryHeroArticles,
     categoryHighlightArticles,
+    categoryVideoArticles,
     categoryTickerArticles,
     sourceSections,
     sourceLayouts,

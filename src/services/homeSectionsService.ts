@@ -5,7 +5,16 @@ import { dedupeAndSortArticles } from '../data/rss/dedupe';
 import { feedService } from './feedService';
 import { imageService } from './imageService';
 import { NewsArticle } from '../types';
-import { sanitizeImageUrl } from '../utils/content';
+import {
+  extractVideoUrl,
+  extractYouTubeId,
+  getYouTubeThumbnailUrl,
+  sanitizeImageUrl,
+} from '../utils/content';
+
+const isVideoFeedSource = (url: string, key: string): boolean =>
+  /youtube\.com\/feeds\/videos\.xml|vimeo\.com.*\/videos\/rss/i.test(url) ||
+  /(?:youtube|video)/i.test(key);
 
 export class HomeSectionsService {
   /**
@@ -19,10 +28,20 @@ export class HomeSectionsService {
         (s) => s.type !== 'aggregate' && s.type !== 'html'
       );
 
-      // In fastMode (e.g. Home Editorial Overview), fetch top 2 primary feeds instead of 5+ feeds
-      const sourcesToFetch = fastMode && validSources.length > 2
+      // In fastMode (e.g. Home Editorial Overview), fetch top 2 primary feeds + any dedicated video feeds
+      let sourcesToFetch = fastMode && validSources.length > 2
         ? validSources.slice(0, 2)
         : validSources;
+
+      if (fastMode && validSources.length > 2) {
+        const extraVideoSources = validSources
+          .slice(2)
+          .filter((s) => isVideoFeedSource(s.url, s.key))
+          .slice(0, 2);
+        if (extraVideoSources.length > 0) {
+          sourcesToFetch = [...sourcesToFetch, ...extraVideoSources];
+        }
+      }
 
       if (sourcesToFetch.length > 0) {
         const results = await Promise.allSettled(
@@ -41,11 +60,20 @@ export class HomeSectionsService {
           const knownImages = new Map(
             (cachedBefore || []).filter((a) => a.imageUrl).map((a) => [a.id, a.imageUrl]),
           );
+          const knownVideos = new Map(
+            (cachedBefore || []).filter((a) => a.videoUrl).map((a) => [a.id, a.videoUrl]),
+          );
           const sorted = await imageService.applyCachedMetadata(
-            dedupeAndSortArticles(merged).map((a) => ({
-              ...a,
-              imageUrl: a.imageUrl ?? knownImages.get(a.id),
-            })),
+            dedupeAndSortArticles(merged).map((a) => {
+              const videoUrl = a.videoUrl ?? knownVideos.get(a.id);
+              const imageUrl =
+                a.imageUrl ?? knownImages.get(a.id) ?? getYouTubeThumbnailUrl(videoUrl);
+              return {
+                ...a,
+                ...(imageUrl ? { imageUrl } : {}),
+                ...(videoUrl ? { videoUrl } : {}),
+              };
+            }),
           );
           imageService.prefetchImages(
             sorted.slice(0, 6).map((a) => a.imageUrl),
@@ -69,10 +97,21 @@ export class HomeSectionsService {
           const knownImages = new Map(
             (cachedBefore || []).filter((a) => a.imageUrl).map((a) => [a.id, a.imageUrl]),
           );
-          const preserved = fetched.map((a) => ({
-            ...a,
-            imageUrl: a.imageUrl ?? knownImages.get(a.id),
-          }));
+          const knownVideos = new Map(
+            (cachedBefore || []).filter((a) => a.videoUrl).map((a) => [a.id, a.videoUrl]),
+          );
+          const preserved = await imageService.applyCachedMetadata(
+            fetched.map((a) => {
+              const videoUrl = a.videoUrl ?? knownVideos.get(a.id);
+              const imageUrl =
+                a.imageUrl ?? knownImages.get(a.id) ?? getYouTubeThumbnailUrl(videoUrl);
+              return {
+                ...a,
+                ...(imageUrl ? { imageUrl } : {}),
+                ...(videoUrl ? { videoUrl } : {}),
+              };
+            }),
+          );
           void articleRepository.saveCachedFeedArticles(group.key, preserved);
           return preserved;
         }
@@ -362,6 +401,79 @@ export class HomeSectionsService {
 
     return list;
   }
+
+  /**
+   * Collect articles that contain real playable videos across all visible categories,
+   * deduplicated by YouTube ID / normalized video URL and sorted newest first.
+   */
+  getVideoArticles(
+    categoryMap: Record<string, NewsArticle[]>,
+    groups: FeedGroup[],
+    allowedKeys?: Set<string>,
+    limit: number = 12,
+    language: 'th' | 'en' = 'th',
+  ): HomeVideoEntry[] {
+    let categories = Object.keys(categoryMap);
+    if (allowedKeys && allowedKeys.size > 0) {
+      categories = categories.filter((k) => allowedKeys.has(k));
+    }
+    if (categories.length === 0) return [];
+
+    const groupMap = new Map(groups.map((g) => [g.key, g]));
+    const seenVideoKeys = new Set<string>();
+    const seenArticleIds = new Set<string>();
+    const collected: HomeVideoEntry[] = [];
+
+    for (const catKey of categories) {
+      const list = categoryMap[catKey] || [];
+      const group = groupMap.get(catKey);
+      const visual = getCategoryVisual(catKey, group?.label, group?.color, language);
+
+      for (const item of list) {
+        if (!item || !item.id || seenArticleIds.has(item.id)) continue;
+        const resolvedVideoUrl =
+          item.videoUrl || extractVideoUrl(item.link, item.content, item.description);
+        if (!resolvedVideoUrl) continue;
+
+        const ytId = extractYouTubeId(resolvedVideoUrl);
+        const dedupKey = ytId ? `yt:${ytId}` : resolvedVideoUrl.trim().toLowerCase();
+        if (seenVideoKeys.has(dedupKey)) continue;
+
+        seenVideoKeys.add(dedupKey);
+        seenArticleIds.add(item.id);
+
+        const resolvedImageUrl =
+          sanitizeImageUrl(item.imageUrl) || getYouTubeThumbnailUrl(resolvedVideoUrl);
+
+        collected.push({
+          article: {
+            ...item,
+            videoUrl: resolvedVideoUrl,
+            ...(resolvedImageUrl ? { imageUrl: resolvedImageUrl } : {}),
+          },
+          categoryKey: catKey,
+          categoryLabel: visual.shortLabel || group?.label || catKey,
+          categoryColor: group?.color || visual.color,
+        });
+      }
+    }
+
+    collected.sort((a, b) => {
+      const aHasImg = sanitizeImageUrl(a.article.imageUrl) ? 1 : 0;
+      const bHasImg = sanitizeImageUrl(b.article.imageUrl) ? 1 : 0;
+      if (aHasImg !== bHasImg) return bHasImg - aHasImg;
+      return (b.article.publishedMillis ?? 0) - (a.article.publishedMillis ?? 0);
+    });
+
+    return collected.slice(0, limit);
+  }
+}
+
+export interface HomeVideoEntry {
+  article: NewsArticle;
+  categoryKey: string;
+  categoryLabel: string;
+  categoryColor: string;
 }
 
 export const homeSectionsService = new HomeSectionsService();

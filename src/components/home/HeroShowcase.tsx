@@ -107,6 +107,12 @@ interface Props {
     categoryKey?: string,
     categoryLabel?: string,
   ) => void;
+  onPlayVideo?: (
+    article: NewsArticle,
+    categoryKey?: string,
+    categoryLabel?: string,
+    categoryColor?: string,
+  ) => void;
 }
 
 function AnimatedIndicatorDot({
@@ -164,6 +170,7 @@ const HeroCarousel = memo(function HeroCarousel({
   toggleBookmark,
   onOpenMenu,
   onPressArticle,
+  onPlayVideo,
   onImageError,
   colors,
   scale,
@@ -178,6 +185,7 @@ const HeroCarousel = memo(function HeroCarousel({
   toggleBookmark: (article: NewsArticle) => void;
   onOpenMenu: (article: NewsArticle) => void;
   onPressArticle: Props['onPressArticle'];
+  onPlayVideo?: Props['onPlayVideo'];
   onImageError: (articleId: string) => void;
   colors: any;
   scale: number;
@@ -305,12 +313,20 @@ const HeroCarousel = memo(function HeroCarousel({
                 </View>
 
                 {hasVideo ? (
-                  <View style={styles.videoBadgePill}>
+                  <Pressable
+                    hitSlop={6}
+                    disabled={!onPlayVideo}
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      onPlayVideo?.(item, catInfo.key, catInfo.label, catInfo.color);
+                    }}
+                    style={styles.videoBadgePill}
+                  >
                     <MaterialCommunityIcons name="play" size={11 * scale} color="#FFFFFF" />
                     <Text style={[styles.videoBadgeText, { fontSize: 10 * scale }]}>
-                      {isEn ? 'Video' : 'วิดีโอ'}
+                      {isEn ? 'Watch' : 'เล่นวิดีโอ'}
                     </Text>
-                  </View>
+                  </Pressable>
                 ) : index === 0 ? (
                   <View style={styles.featuredTag}>
                     <MaterialCommunityIcons
@@ -434,6 +450,7 @@ const HeroCarousel = memo(function HeroCarousel({
       isEn,
       slideArticles.length,
       onPressArticle,
+      onPlayVideo,
       onImageError,
       toggleBookmark,
       onOpenMenu,
@@ -504,6 +521,7 @@ export const HeroShowcase = memo(function HeroShowcase({
   heroArticles,
   highlightArticles,
   onPressArticle,
+  onPlayVideo,
 }: Props) {
   const {
     colors,
@@ -757,12 +775,20 @@ export const HeroShowcase = memo(function HeroShowcase({
               {(hasVideo || isRead) && (
                 <View style={styles.storyBadgesRow}>
                   {hasVideo && (
-                    <View style={styles.videoBadgePill}>
+                    <Pressable
+                      hitSlop={6}
+                      disabled={!onPlayVideo}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        onPlayVideo?.(article, catInfo.key, catInfo.label, catInfo.color);
+                      }}
+                      style={styles.videoBadgePill}
+                    >
                       <MaterialCommunityIcons name="play" size={10.5 * scale} color="#FFFFFF" />
                       <Text style={[styles.videoBadgeText, { fontSize: 9.5 * scale }]}>
-                        {isEn ? 'Video' : 'วิดีโอ'}
+                        {isEn ? 'Watch' : 'เล่นวิดีโอ'}
                       </Text>
-                    </View>
+                    </Pressable>
                   )}
                   {isRead && (
                     <View style={styles.readOverlayPill}>
@@ -827,6 +853,7 @@ export const HeroShowcase = memo(function HeroShowcase({
       scale,
       isEn,
       onPressArticle,
+      onPlayVideo,
       handleImageError,
       toggleBookmark,
     ],
@@ -852,6 +879,7 @@ export const HeroShowcase = memo(function HeroShowcase({
           toggleBookmark={toggleBookmark}
           onOpenMenu={setMenuArticle}
           onPressArticle={onPressArticle}
+          onPlayVideo={onPlayVideo}
           onImageError={handleImageError}
           colors={colors}
           scale={scale}
@@ -1006,12 +1034,20 @@ export const HeroShowcase = memo(function HeroShowcase({
                     {(hasVideo || isRead) && (
                       <View style={[styles.storyBadgesRow, { marginBottom: 5 }]}>
                         {hasVideo && (
-                          <View style={styles.videoBadgePill}>
+                          <Pressable
+                            hitSlop={6}
+                            disabled={!onPlayVideo}
+                            onPress={(e) => {
+                              e.stopPropagation();
+                              onPlayVideo?.(leadHighlight, catInfo.key, catInfo.label, catInfo.color);
+                            }}
+                            style={styles.videoBadgePill}
+                          >
                             <MaterialCommunityIcons name="play" size={10.5 * scale} color="#FFFFFF" />
                             <Text style={[styles.videoBadgeText, { fontSize: 9.5 * scale }]}>
-                              {isEn ? 'Video' : 'วิดีโอ'}
+                              {isEn ? 'Watch' : 'เล่นวิดีโอ'}
                             </Text>
-                          </View>
+                          </Pressable>
                         )}
                         {isRead && (
                           <View style={styles.readOverlayPill}>
@@ -1152,12 +1188,20 @@ export const HeroShowcase = memo(function HeroShowcase({
 
                       {/* Bottom-Right Video or Read Pill */}
                       {hasVideo ? (
-                        <View style={styles.highlightVideoBadge}>
+                        <Pressable
+                          hitSlop={6}
+                          disabled={!onPlayVideo}
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            onPlayVideo?.(article, catInfo.key, catInfo.label, catInfo.color);
+                          }}
+                          style={styles.highlightVideoBadge}
+                        >
                           <MaterialCommunityIcons name="play" size={10 * scale} color="#FFFFFF" />
                           <Text style={[styles.videoBadgeText, { fontSize: 9 * scale }]}>
                             {isEn ? 'Video' : 'วิดีโอ'}
                           </Text>
-                        </View>
+                        </Pressable>
                       ) : isRead ? (
                         <View style={styles.highlightReadBadge}>
                           <MaterialCommunityIcons name="check" size={10 * scale} color="#E2E8F0" />

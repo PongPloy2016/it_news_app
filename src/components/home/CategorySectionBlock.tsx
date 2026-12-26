@@ -42,6 +42,12 @@ interface Props {
     groupKey?: string,
     groupLabel?: string,
   ) => void;
+  onPlayVideo?: (
+    article: NewsArticle,
+    categoryKey?: string,
+    categoryLabel?: string,
+    categoryColor?: string,
+  ) => void;
   onViewAll: (groupKey: string) => void;
 }
 
@@ -53,6 +59,7 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
   onToggleFollow,
   onHideCategory,
   onPressArticle,
+  onPlayVideo,
   onViewAll,
 }: Props) {
   const navigation = useNavigation<any>();
@@ -190,12 +197,20 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
           </View>
 
           {hasVideo ? (
-            <View style={styles.cardVideoBadge}>
+            <Pressable
+              hitSlop={6}
+              disabled={!onPlayVideo}
+              onPress={(e) => {
+                e.stopPropagation();
+                onPlayVideo?.(article, group.key, visual.shortLabel || group.label, group.color);
+              }}
+              style={styles.cardVideoBadge}
+            >
               <MaterialCommunityIcons name="play" size={10 * scale} color="#FFFFFF" />
               <Text style={[styles.videoBadgeText, { fontSize: 9 * scale }]}>
                 {isEn ? 'Video' : 'วิดีโอ'}
               </Text>
-            </View>
+            </Pressable>
           ) : isRead ? (
             <View style={styles.cardReadCircle}>
               <MaterialCommunityIcons name="check" size={10 * scale} color="#E2E8F0" />
@@ -297,12 +312,20 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
                   </Text>
                 </View>
                 {leadHasVideo && (
-                  <View style={styles.videoBadgePill}>
+                  <Pressable
+                    hitSlop={6}
+                    disabled={!onPlayVideo}
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      onPlayVideo?.(leadArticle, group.key, visual.shortLabel || group.label, group.color);
+                    }}
+                    style={styles.videoBadgePill}
+                  >
                     <MaterialCommunityIcons name="play" size={10.5 * scale} color="#FFFFFF" />
                     <Text style={[styles.videoBadgeText, { fontSize: 9.5 * scale }]}>
-                      {isEn ? 'Video' : 'วิดีโอ'}
+                      {isEn ? 'Watch' : 'เล่นวิดีโอ'}
                     </Text>
-                  </View>
+                  </Pressable>
                 )}
                 {leadRead && (
                   <View style={styles.readOverlayPill}>
@@ -462,9 +485,17 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
                   />
                 </Pressable>
                 {hasVideo && (
-                  <View style={styles.miniVideoBadge}>
+                  <Pressable
+                    hitSlop={6}
+                    disabled={!onPlayVideo}
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      onPlayVideo?.(tailSub, group.key, visual.shortLabel || group.label, group.color);
+                    }}
+                    style={styles.miniVideoBadge}
+                  >
                     <MaterialCommunityIcons name="play" size={9.5 * scale} color="#FFFFFF" />
-                  </View>
+                  </Pressable>
                 )}
               </View>
             </Pressable>
@@ -528,9 +559,17 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
             >
               {renderThumbnail(article, imgUri, styles.cardImage, 20)}
               {hasVideo && (
-                <View style={styles.miniVideoBadge}>
+                <Pressable
+                  hitSlop={6}
+                  disabled={!onPlayVideo}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    onPlayVideo?.(article, group.key, visual.shortLabel || group.label, group.color);
+                  }}
+                  style={styles.miniVideoBadge}
+                >
                   <MaterialCommunityIcons name="play" size={9.5 * scale} color="#FFFFFF" />
-                </View>
+                </Pressable>
               )}
             </View>
 

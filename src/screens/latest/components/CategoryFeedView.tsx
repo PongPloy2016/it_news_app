@@ -25,6 +25,11 @@ import { LatestViewModel } from '../types';
 import { FlashDispatchTicker } from '../../../components/home/FlashDispatchTicker';
 import { HeroShowcase } from '../../../components/home/HeroShowcase';
 import { CategoryHeadingFollowBar } from '../../../components/home/CategoryHeadingFollowBar';
+import {
+  ActiveVideoModalItem,
+  HomeVideoPlayerModal,
+} from '../../../components/home/HomeVideoPlayerModal';
+import { VideoNewsShowcase } from '../../../components/home/VideoNewsShowcase';
 import { getCategoryShortLabel } from '../../../config/categoryVisuals';
 import { CategoryTabBar } from './CategoryTabBar';
 import { SourceQuickNav } from './SourceQuickNav';
@@ -67,6 +72,7 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
     setStatusFilter,
     categoryHeroArticles,
     categoryHighlightArticles,
+    categoryVideoArticles,
     categoryTickerArticles,
     sourceSections,
     handleRefreshAll,
@@ -81,9 +87,23 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
 
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [showReadyPill, setShowReadyPill] = useState(false);
+  const [activeVideoItem, setActiveVideoItem] = useState<ActiveVideoModalItem | null>(null);
   const wasBusyRef = useRef(false);
   const groupColor = activeGroup?.color ?? colors.primary;
   const isEn = resolvedLanguage === 'en';
+
+  const handlePlayVideo = useCallback(
+    (
+      article: ActiveVideoModalItem['article'],
+      categoryKey?: string,
+      categoryLabel?: string,
+      categoryColor?: string,
+    ) => {
+      if (!article.videoUrl) return;
+      setActiveVideoItem({ article, categoryKey, categoryLabel, categoryColor });
+    },
+    [],
+  );
 
   useEffect(() => {
     const isBusy = isRefreshing || isWaitingForLoading || isSectionsLoading;
@@ -234,7 +254,16 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
                   heroArticles={categoryHeroArticles}
                   highlightArticles={categoryHighlightArticles}
                   onPressArticle={handlePressArticle}
+                  onPlayVideo={handlePlayVideo}
                 />
+
+                {categoryVideoArticles.length > 0 && (
+                  <VideoNewsShowcase
+                    videos={categoryVideoArticles}
+                    onPlayVideo={setActiveVideoItem}
+                    onPressArticle={handlePressArticle}
+                  />
+                )}
 
                 <SourceQuickNav
                   sources={sourceSections}
@@ -476,6 +505,14 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
           styles.bottomAdBanner,
           { backgroundColor: colors.surface, borderTopColor: colors.border },
         ]}
+      />
+
+      <HomeVideoPlayerModal
+        item={activeVideoItem}
+        onClose={() => setActiveVideoItem(null)}
+        onOpenArticle={(article, categoryKey, categoryLabel) =>
+          handlePressArticle(article, undefined, categoryKey, categoryLabel)
+        }
       />
     </View>
   );
