@@ -47,9 +47,16 @@ export function sanitizeImageUrl(url?: string): string | undefined {
   return cleaned;
 }
 
-export function cleanLeadText(raw?: string | null): string {
+export function cleanLeadText(raw?: string | null, title?: string): string {
   if (!raw) return '';
   let text = stripHtml(raw);
+  if (title) {
+    const cleanTitle = stripHtml(title).trim();
+    if (cleanTitle && text.startsWith(cleanTitle)) {
+      text = text.slice(cleanTitle.length).trim();
+    }
+  }
+  text = text.replace(/^(?:Body|เนื้อหา)\s*[:：]?\s+/u, '');
   text = text.replace(/\[\.\.\.\]/g, ' ');
   text = text.replace(/The post .*?(?:appeared first on|first appeared on).*$/gi, '');
   text = text.replace(/appeared first on .*$/gi, '');

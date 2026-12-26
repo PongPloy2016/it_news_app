@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArticleDetailScreen } from '../screens/ArticleDetailScreen';
 import { BookmarksScreen } from '../screens/BookmarksScreen';
+import { BOOKMARKS_SYNC_EVENT } from '../screens/bookmarks/useBookmarksViewModel';
 import { CategoriesScreen } from '../screens/CategoriesScreen';
 import { CategoryDetailScreen } from '../screens/CategoryDetailScreen';
 import { LatestScreen } from '../screens/LatestScreen';
@@ -1244,25 +1245,26 @@ function getDrawerHeaderTitle(route: RouteProp<Record<string, object | undefined
 }
 
 function BookmarksHeaderRight() {
-  const { syncCloudBookmarks, isSyncingBookmarks, isCloudSyncActive, colors } = useNews();
+  const { isSyncingBookmarks, isCloudSyncActive, colors, isDark } = useNews();
 
   if (!isCloudSyncActive) return null;
 
   return (
     <Pressable
-      hitSlop={12}
-      onPress={() => void syncCloudBookmarks()}
+      hitSlop={10}
+      onPress={() => DeviceEventEmitter.emit(BOOKMARKS_SYNC_EVENT)}
       disabled={isSyncingBookmarks}
-      style={{
-        marginRight: 14,
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-        borderRadius: 16,
-        backgroundColor: colors.surfaceVariant,
-      }}
-      accessibilityLabel="ซิงค์บุ๊กมาร์กกับ Supabase Cloud"
+      style={({ pressed }) => [
+        styles.headerRoundBtn,
+        {
+          marginRight: 14,
+          backgroundColor: withAlpha(
+            colors.primary,
+            pressed ? (isDark ? 0.24 : 0.16) : isDark ? 0.15 : 0.09,
+          ),
+        },
+      ]}
+      accessibilityLabel="ซิงค์บุ๊กมาร์กกับ Cloud"
     >
       {isSyncingBookmarks ? (
         <ActivityIndicator size="small" color={colors.primary} />

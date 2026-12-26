@@ -11,6 +11,7 @@ import { useNews } from '../store/NewsContext';
 import { typography } from '../theme';
 import { CardLayoutOption, NewsArticle } from '../types';
 import {
+  cleanLeadText,
   formatDateWithRelative,
   formatRelative,
   getSourceDisplayInfo,
@@ -39,6 +40,7 @@ export const NewsCard = memo(function NewsCard({
   const [imageError, setImageError] = useState(false);
   const [logoError, setLogoError] = useState(false);
   const sourceInfo = getSourceDisplayInfo(article.link, article.author);
+  const cleanDescription = cleanLeadText(article.description, article.title) || article.description;
   const rawImageUrl = sanitizeImageUrl(article.imageUrl);
   const fallbackImageUrl = !settings.dataSaverEnabled ? getDiverseArticleImage(article) : undefined;
   const displayImageUrl = !settings.dataSaverEnabled && !imageError ? (rawImageUrl || fallbackImageUrl) : undefined;
@@ -377,7 +379,7 @@ export const NewsCard = memo(function NewsCard({
           </Text>
         </View>
 
-        {article.description ? (
+        {cleanDescription ? (
           <Text
             numberOfLines={2}
             style={[
@@ -390,7 +392,7 @@ export const NewsCard = memo(function NewsCard({
               },
             ]}
           >
-            {article.description}
+            {cleanDescription}
           </Text>
         ) : null}
 
