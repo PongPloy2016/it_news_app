@@ -5,6 +5,7 @@ import { dedupeAndSortArticles } from '../data/rss/dedupe';
 import { feedService } from './feedService';
 import { imageService } from './imageService';
 import { NewsArticle } from '../types';
+import { sanitizeImageUrl } from '../utils/content';
 
 export class HomeSectionsService {
   /**
@@ -47,8 +48,8 @@ export class HomeSectionsService {
             })),
           );
           imageService.prefetchImages(
-            sorted.slice(0, 4).map((a) => a.imageUrl),
-            4,
+            sorted.slice(0, 6).map((a) => a.imageUrl),
+            6,
           );
           void articleRepository.saveCachedFeedArticles(group.key, sorted);
           return sorted;
@@ -176,9 +177,14 @@ export class HomeSectionsService {
       }
     }
 
-    unique.sort((a, b) => (b.publishedMillis ?? 0) - (a.publishedMillis ?? 0));
+    unique.sort((a, b) => {
+      const aHasImg = sanitizeImageUrl(a.imageUrl) ? 1 : 0;
+      const bHasImg = sanitizeImageUrl(b.imageUrl) ? 1 : 0;
+      if (aHasImg !== bHasImg) return bHasImg - aHasImg;
+      return (b.publishedMillis ?? 0) - (a.publishedMillis ?? 0);
+    });
 
-    // Balanced selection: pick newest while capping at max 2 articles from any single category
+    // Balanced selection: pick newest photo-rich stories while capping at max 2 per category
     const result: NewsArticle[] = [];
     const catCounts: Record<string, number> = {};
 
@@ -215,7 +221,7 @@ export class HomeSectionsService {
 
   /**
    * Extract trending highlight articles by selecting the newest article
-   * from each distinct active category (1 per category)
+   * from each distinct active category (1 per category), preferring stories with real photos
    */
   getTrendingHighlights(
     categoryMap: Record<string, NewsArticle[]>,
@@ -247,13 +253,16 @@ export class HomeSectionsService {
       return priA - priB;
     });
 
-    // Sort articles in each category queue by newest first
+    // Sort articles in each category queue: real cover photo first, then newest
     const categoryQueues = new Map<string, NewsArticle[]>();
     for (const cat of sortedCategories) {
       const articles = (categoryMap[cat] || []).filter((a) => a && a.id && a.title);
-      const sorted = [...articles].sort(
-        (a, b) => (b.publishedMillis ?? 0) - (a.publishedMillis ?? 0),
-      );
+      const sorted = [...articles].sort((a, b) => {
+        const aHasImg = sanitizeImageUrl(a.imageUrl) ? 1 : 0;
+        const bHasImg = sanitizeImageUrl(b.imageUrl) ? 1 : 0;
+        if (aHasImg !== bHasImg) return bHasImg - aHasImg;
+        return (b.publishedMillis ?? 0) - (a.publishedMillis ?? 0);
+      });
       categoryQueues.set(cat, sorted);
     }
 

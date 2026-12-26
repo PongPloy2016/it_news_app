@@ -16,9 +16,14 @@ import { getCategoryVisual } from '../../config/categoryVisuals';
 import { withAlpha } from '../../screens/latest/constants';
 import { HomeSectionLayout } from '../../screens/latest/types';
 import { useNews } from '../../store/NewsContext';
+import { typography } from '../../theme';
 import { NewsArticle } from '../../types';
 import { getDiverseArticleImage } from '../../utils/articleVisuals';
-import { cleanLeadText, formatRelative, sanitizeImageUrl } from '../../utils/content';
+import {
+  formatRelative,
+  getSourceDisplayInfo,
+  sanitizeImageUrl,
+} from '../../utils/content';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const GRID_GAP = 10;
@@ -54,10 +59,12 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
   const { colors, scale, bookmarks, toggleBookmark, isDark, resolvedLanguage } = useNews();
   const visual = getCategoryVisual(group.key, group.label, group.color, resolvedLanguage);
   const [imageErrors, setImageErrors] = useState<Record<string, number>>({});
-  const [displayLimit, setDisplayLimit] = useState(4);
+  const [extraCount, setExtraCount] = useState(0);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   const isEn = resolvedLanguage === 'en';
+  const baseLimit = layoutMode === 'hybrid' ? 3 : 4;
+  const displayLimit = baseLimit + extraCount;
   const displayArticles = articles.slice(0, displayLimit);
   const remainingCount = Math.max(0, articles.length - displayLimit);
   const nextBatchSize = Math.min(4, remainingCount);
@@ -81,7 +88,7 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
   };
 
   const getSourceLabel = (article: NewsArticle) =>
-    article.author?.split('·')[0]?.trim() || visual.shortLabel;
+    getSourceDisplayInfo(article.link, article.author, visual.shortLabel).sourceName;
 
   const renderThumbnail = (article: NewsArticle, imgUri: string, style: any, iconSize: number) => {
     if ((imageErrors[article.id] || 0) >= 3) {
@@ -112,17 +119,120 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
     );
   };
 
+  const renderPhotoGridCard = (
+    article: NewsArticle,
+    idx: number,
+    keyPrefix: string,
+    mediaHeight: number,
+  ) => {
+    const imgUri = getImageUrl(article);
+    const isBookmarked = Boolean(bookmarks[article.id]);
+    const sourceLabel = getSourceLabel(article);
+
+    return (
+      <Pressable
+        key={`${keyPrefix}-${group.key}-${article.id}-${idx}`}
+        onPress={() =>
+          onPressArticle(
+            { ...article, imageUrl: article.imageUrl || imgUri },
+            articles,
+            group.key,
+            group.label,
+          )
+        }
+        style={({ pressed }) => [
+          styles.gridCard,
+          {
+            backgroundColor: colors.surface,
+            borderColor: colors.border,
+            opacity: pressed ? 0.89 : 1,
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.gridMediaWrap,
+            { height: mediaHeight, backgroundColor: colors.surfaceVariant },
+          ]}
+        >
+          {renderThumbnail(article, imgUri, styles.cardImage, 26)}
+          <LinearGradient
+            colors={['rgba(8, 12, 22, 0.22)', 'transparent', 'rgba(8, 12, 22, 0.68)']}
+            locations={[0, 0.45, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+
+          <Pressable
+            hitSlop={6}
+            onPress={(e) => {
+              e.stopPropagation();
+              toggleBookmark(article);
+            }}
+            style={styles.gridCornerBookmark}
+            accessibilityLabel={isBookmarked ? 'ลบออกจากบุ๊กมาร์ก' : 'บันทึกข่าวนี้'}
+          >
+            <MaterialCommunityIcons
+              name={isBookmarked ? 'bookmark' : 'bookmark-outline'}
+              size={14 * scale}
+              color={isBookmarked ? '#FDE047' : '#FFFFFF'}
+            />
+          </Pressable>
+
+          <View style={[styles.floatingSource, { backgroundColor: 'rgba(15, 23, 42, 0.78)' }]}>
+            <Text
+              numberOfLines={1}
+              style={[styles.floatingSourceText, { fontSize: 9.5 * scale }]}
+            >
+              {sourceLabel}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.gridCardBody}>
+          <Text
+            numberOfLines={2}
+            style={[
+              styles.gridCardTitle,
+              {
+                color: colors.text,
+                fontSize: 12.8 * scale,
+                lineHeight: 18.5 * scale,
+                fontFamily: typography.fontFamily,
+              },
+            ]}
+          >
+            {article.title}
+          </Text>
+
+          <View style={styles.gridCardFooter}>
+            <Text
+              numberOfLines={1}
+              style={[styles.gridCardTime, { color: colors.muted, fontSize: 10.5 * scale }]}
+            >
+              {article.publishedMillis
+                ? formatRelative(article.publishedMillis)
+                : 'ล่าสุด'}
+            </Text>
+          </View>
+        </View>
+      </Pressable>
+    );
+  };
+
   const renderHybridLayout = () => {
     const leadArticle = displayArticles[0];
     const subArticles = displayArticles.slice(1);
     const leadImgUri = getImageUrl(leadArticle);
     const leadBookmarked = Boolean(bookmarks[leadArticle.id]);
     const leadSource = getSourceLabel(leadArticle);
-    const leadSnippet = cleanLeadText(leadArticle.description);
+
+    const hasOddTail = subArticles.length % 2 === 1;
+    const pairedSubs = hasOddTail ? subArticles.slice(0, -1) : subArticles;
+    const tailSub = hasOddTail ? subArticles[subArticles.length - 1] : null;
 
     return (
       <View style={styles.hybridStack}>
-        {/* 1. Lead Editorial Feature Card */}
+        {/* 1. Full-Bleed Visual Cover Lead Card */}
         <Pressable
           onPress={() =>
             onPressArticle(
@@ -133,296 +243,182 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
             )
           }
           style={({ pressed }) => [
-            styles.leadFeatureCard,
+            styles.leadFullBleedCard,
             {
-              backgroundColor: colors.surface,
+              backgroundColor: colors.surfaceVariant,
               borderColor: colors.border,
-              opacity: pressed ? 0.9 : 1,
+              opacity: pressed ? 0.92 : 1,
             },
           ]}
         >
-          <View style={[styles.leadMediaWrap, { backgroundColor: colors.surfaceVariant }]}>
-            {renderThumbnail(leadArticle, leadImgUri, styles.cardImage, 32)}
-            <LinearGradient
-              colors={['transparent', 'rgba(10, 14, 24, 0.65)']}
-              style={styles.leadMediaGradient}
-            />
+          {renderThumbnail(leadArticle, leadImgUri, styles.leadCoverImage, 34)}
 
-            <View style={[styles.leadSourceBadge, { backgroundColor: group.color }]}>
-              <Text numberOfLines={1} style={[styles.leadSourceBadgeText, { fontSize: 9.5 * scale }]}>
-                {leadSource}
-              </Text>
+          <LinearGradient
+            colors={[
+              'rgba(8, 12, 22, 0.22)',
+              'rgba(8, 12, 22, 0)',
+              'rgba(8, 12, 22, 0.5)',
+              'rgba(8, 12, 22, 0.94)',
+            ]}
+            locations={[0, 0.28, 0.56, 1]}
+            style={styles.leadOverlayGradient}
+          >
+            <View style={styles.leadTopRow}>
+              <View style={[styles.leadSourceBadge, { backgroundColor: withAlpha(group.color, 0.92) }]}>
+                <Text numberOfLines={1} style={[styles.leadSourceBadgeText, { fontSize: 10 * scale }]}>
+                  {leadSource}
+                </Text>
+              </View>
+
+              <Pressable
+                hitSlop={8}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  toggleBookmark(leadArticle);
+                }}
+                style={styles.leadBookmarkBtn}
+                accessibilityLabel={leadBookmarked ? 'ลบออกจากบุ๊กมาร์ก' : 'บันทึกข่าวนี้'}
+              >
+                <MaterialCommunityIcons
+                  name={leadBookmarked ? 'bookmark' : 'bookmark-outline'}
+                  size={16 * scale}
+                  color={leadBookmarked ? '#FDE047' : '#FFFFFF'}
+                />
+              </Pressable>
             </View>
 
-            <Pressable
-              hitSlop={8}
-              onPress={() => toggleBookmark(leadArticle)}
-              style={styles.leadBookmarkBtn}
-              accessibilityLabel={leadBookmarked ? 'ลบออกจากบุ๊กมาร์ก' : 'บันทึกข่าวนี้'}
-            >
-              <MaterialCommunityIcons
-                name={leadBookmarked ? 'bookmark' : 'bookmark-outline'}
-                size={16 * scale}
-                color={leadBookmarked ? '#FDE047' : '#FFFFFF'}
-              />
-            </Pressable>
-          </View>
-
-          <View style={styles.leadCardBody}>
-            <Text
-              numberOfLines={2}
-              style={[
-                styles.leadCardTitle,
-                {
-                  color: colors.text,
-                  fontSize: 15.5 * scale,
-                  lineHeight: 22.5 * scale,
-                },
-              ]}
-            >
-              {leadArticle.title}
-            </Text>
-
-            {leadSnippet && leadSnippet !== leadArticle.title ? (
+            <View style={styles.leadBottomContent}>
               <Text
                 numberOfLines={2}
                 style={[
-                  styles.leadCardSnippet,
+                  styles.leadOverlayTitle,
                   {
-                    color: colors.muted,
-                    fontSize: 12 * scale,
-                    lineHeight: 17.5 * scale,
+                    fontSize: 16.5 * scale,
+                    lineHeight: 23.5 * scale,
+                    fontFamily: typography.fontFamily,
                   },
                 ]}
               >
-                {leadSnippet}
+                {leadArticle.title}
               </Text>
-            ) : null}
 
-            <View style={styles.leadCardFooter}>
-              <Text style={[styles.leadCardTime, { color: colors.muted, fontSize: 11 * scale }]}>
-                {leadArticle.publishedMillis
-                  ? formatRelative(leadArticle.publishedMillis)
-                  : 'ล่าสุด'}
-                {leadArticle.readingTime
-                  ? isEn
-                    ? ` • ${leadArticle.readingTime} min read`
-                    : ` • อ่าน ${leadArticle.readingTime} นาที`
-                  : ''}
-              </Text>
-              <View style={styles.readMoreHint}>
-                <Text
-                  style={[
-                    styles.readMoreHintText,
-                    { color: group.color, fontSize: 11 * scale },
-                  ]}
-                >
-                  {isEn ? 'Read' : 'อ่านต่อ'}
+              <View style={styles.leadOverlayFooter}>
+                <Text style={[styles.leadOverlayTime, { fontSize: 11 * scale }]}>
+                  {leadArticle.publishedMillis
+                    ? formatRelative(leadArticle.publishedMillis)
+                    : 'ล่าสุด'}
+                  {leadArticle.readingTime
+                    ? isEn
+                      ? ` • ${leadArticle.readingTime} min read`
+                      : ` • อ่าน ${leadArticle.readingTime} นาที`
+                    : ''}
                 </Text>
-                <MaterialCommunityIcons
-                  name="arrow-right"
-                  size={12 * scale}
-                  color={group.color}
-                />
+                <View style={styles.leadOverlayReadPill}>
+                  <Text style={[styles.leadOverlayReadText, { fontSize: 10.5 * scale }]}>
+                    {isEn ? 'Read →' : 'อ่านต่อ →'}
+                  </Text>
+                </View>
               </View>
             </View>
-          </View>
+          </LinearGradient>
         </Pressable>
 
-        {/* 2. Sub-Articles Portal List */}
-        {subArticles.length > 0 && (
-          <View
-            style={[
-              styles.portalListBox,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            {subArticles.map((article, idx) => {
-              const imgUri = getImageUrl(article);
-              const isBookmarked = Boolean(bookmarks[article.id]);
-              const sourceLabel = getSourceLabel(article);
-
-              return (
-                <Pressable
-                  key={`hybrid-sub-${group.key}-${article.id}-${idx}`}
-                  onPress={() =>
-                    onPressArticle(
-                      { ...article, imageUrl: article.imageUrl || imgUri },
-                      articles,
-                      group.key,
-                      group.label,
-                    )
-                  }
-                  style={({ pressed }) => [
-                    styles.portalRow,
-                    idx < subArticles.length - 1 && {
-                      borderBottomWidth: StyleSheet.hairlineWidth,
-                      borderBottomColor: colors.border,
-                    },
-                    pressed && { backgroundColor: withAlpha(group.color, 0.06) },
-                  ]}
-                >
-                  <View style={styles.portalRowLeft}>
-                    <View style={styles.portalMetaTop}>
-                      <View
-                        style={[
-                          styles.portalDot,
-                          { backgroundColor: group.color },
-                        ]}
-                      />
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          styles.portalSourceText,
-                          { color: colors.muted, fontSize: 10.5 * scale },
-                        ]}
-                      >
-                        {sourceLabel}
-                      </Text>
-                      <Text style={[styles.portalDotSep, { color: colors.muted }]}>•</Text>
-                      <Text
-                        style={[
-                          styles.portalTimeText,
-                          { color: colors.muted, fontSize: 10.5 * scale },
-                        ]}
-                      >
-                        {article.publishedMillis
-                          ? formatRelative(article.publishedMillis)
-                          : 'ล่าสุด'}
-                      </Text>
-                    </View>
-
-                    <Text
-                      numberOfLines={2}
-                      style={[
-                        styles.portalTitle,
-                        {
-                          color: colors.text,
-                          fontSize: 13.5 * scale,
-                          lineHeight: 19.5 * scale,
-                        },
-                      ]}
-                    >
-                      {article.title}
-                    </Text>
-                  </View>
-
-                  <View style={styles.portalRowRight}>
-                    <View
-                      style={[
-                        styles.portalThumbWrap,
-                        { backgroundColor: colors.surfaceVariant },
-                      ]}
-                    >
-                      {renderThumbnail(article, imgUri, styles.cardImage, 20)}
-                    </View>
-                    <Pressable
-                      hitSlop={6}
-                      onPress={() => toggleBookmark(article)}
-                      style={styles.portalBookmarkBtn}
-                    >
-                      <MaterialCommunityIcons
-                        name={isBookmarked ? 'bookmark' : 'bookmark-outline'}
-                        size={15 * scale}
-                        color={isBookmarked ? group.color : colors.muted}
-                      />
-                    </Pressable>
-                  </View>
-                </Pressable>
-              );
-            })}
+        {/* 2. Symmetrical 2-Column Visual Photo Cards */}
+        {pairedSubs.length > 0 && (
+          <View style={styles.grid}>
+            {pairedSubs.map((article, idx) =>
+              renderPhotoGridCard(article, idx, 'hybrid-grid', 128),
+            )}
           </View>
         )}
+
+        {/* 3. Graceful Full-Width Landscape Photo Card if Odd Remaining Article */}
+        {tailSub && (() => {
+          const imgUri = getImageUrl(tailSub);
+          const isBookmarked = Boolean(bookmarks[tailSub.id]);
+          const sourceLabel = getSourceLabel(tailSub);
+
+          return (
+            <Pressable
+              onPress={() =>
+                onPressArticle(
+                  { ...tailSub, imageUrl: tailSub.imageUrl || imgUri },
+                  articles,
+                  group.key,
+                  group.label,
+                )
+              }
+              style={({ pressed }) => [
+                styles.landscapePhotoCard,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  opacity: pressed ? 0.9 : 1,
+                },
+              ]}
+            >
+              <View style={styles.landscapeBody}>
+                <View style={styles.portalMetaTop}>
+                  <View style={[styles.portalDot, { backgroundColor: group.color }]} />
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.portalSourceText, { color: colors.muted, fontSize: 10.5 * scale }]}
+                  >
+                    {sourceLabel}
+                  </Text>
+                  <Text style={[styles.portalDotSep, { color: colors.muted }]}>•</Text>
+                  <Text
+                    style={[styles.portalTimeText, { color: colors.muted, fontSize: 10.5 * scale }]}
+                  >
+                    {tailSub.publishedMillis ? formatRelative(tailSub.publishedMillis) : 'ล่าสุด'}
+                  </Text>
+                </View>
+
+                <Text
+                  numberOfLines={2}
+                  style={[
+                    styles.portalTitle,
+                    {
+                      color: colors.text,
+                      fontSize: 13.5 * scale,
+                      lineHeight: 19.5 * scale,
+                      fontFamily: typography.fontFamily,
+                    },
+                  ]}
+                >
+                  {tailSub.title}
+                </Text>
+              </View>
+
+              <View style={[styles.landscapeThumbWrap, { backgroundColor: colors.surfaceVariant }]}>
+                {renderThumbnail(tailSub, imgUri, styles.cardImage, 22)}
+                <Pressable
+                  hitSlop={6}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    toggleBookmark(tailSub);
+                  }}
+                  style={styles.landscapeCornerBookmark}
+                >
+                  <MaterialCommunityIcons
+                    name={isBookmarked ? 'bookmark' : 'bookmark-outline'}
+                    size={13 * scale}
+                    color={isBookmarked ? '#FDE047' : '#FFFFFF'}
+                  />
+                </Pressable>
+              </View>
+            </Pressable>
+          );
+        })()}
       </View>
     );
   };
 
   const renderGridLayout = () => (
     <View style={styles.grid}>
-      {displayArticles.map((article, idx) => {
-        const imgUri = getImageUrl(article);
-        const isBookmarked = Boolean(bookmarks[article.id]);
-        const sourceLabel = getSourceLabel(article);
-
-        return (
-          <Pressable
-            key={`cat-grid-${group.key}-${article.id}-${idx}`}
-            onPress={() =>
-              onPressArticle(
-                { ...article, imageUrl: article.imageUrl || imgUri },
-                articles,
-                group.key,
-                group.label,
-              )
-            }
-            style={({ pressed }) => [
-              styles.gridCard,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                opacity: pressed ? 0.88 : 1,
-              },
-            ]}
-          >
-            <View style={[styles.gridMediaWrap, { backgroundColor: colors.surfaceVariant }]}>
-              {renderThumbnail(article, imgUri, styles.cardImage, 26)}
-              <LinearGradient
-                colors={['transparent', 'rgba(15, 23, 42, 0.6)']}
-                style={styles.gridMediaScrim}
-              />
-              <View style={[styles.floatingSource, { backgroundColor: 'rgba(15, 23, 42, 0.76)' }]}>
-                <Text
-                  numberOfLines={1}
-                  style={[styles.floatingSourceText, { fontSize: 9 * scale }]}
-                >
-                  {sourceLabel}
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.gridCardBody}>
-              <Text
-                numberOfLines={2}
-                style={[
-                  styles.gridCardTitle,
-                  {
-                    color: colors.text,
-                    fontSize: 12.5 * scale,
-                    lineHeight: 18 * scale,
-                  },
-                ]}
-              >
-                {article.title}
-              </Text>
-
-              <View style={styles.gridCardFooter}>
-                <Text
-                  numberOfLines={1}
-                  style={[styles.gridCardTime, { color: colors.muted, fontSize: 10 * scale }]}
-                >
-                  {article.publishedMillis
-                    ? formatRelative(article.publishedMillis)
-                    : 'ล่าสุด'}
-                </Text>
-                <Pressable
-                  hitSlop={6}
-                  onPress={() => toggleBookmark(article)}
-                  style={styles.bookmarkIconBtn}
-                >
-                  <MaterialCommunityIcons
-                    name={isBookmarked ? 'bookmark' : 'bookmark-outline'}
-                    size={15 * scale}
-                    color={isBookmarked ? group.color : colors.muted}
-                  />
-                </Pressable>
-              </View>
-            </View>
-          </Pressable>
-        );
-      })}
+      {displayArticles.map((article, idx) =>
+        renderPhotoGridCard(article, idx, 'cat-grid', 136),
+      )}
     </View>
   );
 
@@ -461,14 +457,14 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
               pressed && { backgroundColor: withAlpha(group.color, 0.06) },
             ]}
           >
-            <Text
+            <View
               style={[
-                styles.compactIndex,
-                { color: group.color, fontSize: 13.5 * scale },
+                styles.compactThumbWrap,
+                { backgroundColor: colors.surfaceVariant },
               ]}
             >
-              {idx + 1}
-            </Text>
+              {renderThumbnail(article, imgUri, styles.cardImage, 20)}
+            </View>
 
             <View style={styles.portalRowLeft}>
               <Text
@@ -479,13 +475,15 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
                     color: colors.text,
                     fontSize: 13.5 * scale,
                     lineHeight: 19 * scale,
-                    marginBottom: 4,
+                    marginBottom: 5,
+                    fontFamily: typography.fontFamily,
                   },
                 ]}
               >
                 {article.title}
               </Text>
               <View style={styles.portalMetaTop}>
+                <View style={[styles.portalDot, { backgroundColor: group.color }]} />
                 <Text
                   numberOfLines={1}
                   style={[
@@ -509,18 +507,12 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
               </View>
             </View>
 
-            <View
-              style={[
-                styles.compactThumbWrap,
-                { backgroundColor: colors.surfaceVariant },
-              ]}
-            >
-              {renderThumbnail(article, imgUri, styles.cardImage, 18)}
-            </View>
-
             <Pressable
               hitSlop={6}
-              onPress={() => toggleBookmark(article)}
+              onPress={(e) => {
+                e.stopPropagation();
+                toggleBookmark(article);
+              }}
               style={styles.bookmarkIconBtn}
             >
               <MaterialCommunityIcons
@@ -560,7 +552,10 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
             <View style={styles.titleWithPinRow}>
               <Text
                 numberOfLines={1}
-                style={[styles.categoryTitle, { color: colors.text, fontSize: 15.5 * scale }]}
+                style={[
+                  styles.categoryTitle,
+                  { color: colors.text, fontSize: 15.5 * scale, fontFamily: typography.fontFamily },
+                ]}
               >
                 {visual.label || group.label}
               </Text>
@@ -658,7 +653,7 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
       {/* ================= 3. LOAD MORE / COLLAPSE BUTTON ================= */}
       {remainingCount > 0 ? (
         <Pressable
-          onPress={() => setDisplayLimit((prev) => prev + 4)}
+          onPress={() => setExtraCount((prev) => prev + 4)}
           style={({ pressed }) => [
             styles.loadMoreBtn,
             {
@@ -682,9 +677,9 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
             </Text>
           </Text>
         </Pressable>
-      ) : displayLimit > 4 ? (
+      ) : extraCount > 0 ? (
         <Pressable
-          onPress={() => setDisplayLimit(4)}
+          onPress={() => setExtraCount(0)}
           style={({ pressed }) => [
             styles.loadMoreBtn,
             {
@@ -700,7 +695,7 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
             color={colors.muted}
           />
           <Text style={[styles.loadMoreText, { color: colors.muted, fontSize: 11.5 * scale }]}>
-            {isEn ? 'Collapse section' : 'ย่อกลับ (แสดง 4 ข่าวแรก)'}
+            {isEn ? 'Collapse section' : `ย่อกลับ (แสดง ${baseLimit} ข่าวแรก)`}
           </Text>
         </Pressable>
       ) : null}
@@ -954,99 +949,128 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
 
-  // Hybrid Layout
+  // Hybrid Image-First Layout
   hybridStack: {
     gap: 10,
   },
-  leadFeatureCard: {
-    borderRadius: 16,
-    borderWidth: 1,
+  leadFullBleedCard: {
+    height: 222,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  leadMediaWrap: {
-    width: '100%',
-    height: 168,
     position: 'relative',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 8,
+    elevation: 4,
   },
-  leadMediaGradient: {
+  leadCoverImage: {
     position: 'absolute',
+    top: 0,
     left: 0,
-    right: 0,
-    bottom: 0,
-    height: 64,
+    width: '100%',
+    height: '100%',
+  },
+  leadOverlayGradient: {
+    flex: 1,
+    justifyContent: 'space-between',
+    padding: 13,
+  },
+  leadTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   leadSourceBadge: {
-    position: 'absolute',
-    bottom: 10,
-    left: 12,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    maxWidth: 160,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    maxWidth: 180,
   },
   leadSourceBadgeText: {
     color: '#FFFFFF',
     fontWeight: '800',
   },
   leadBookmarkBtn: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: 'rgba(15, 23, 42, 0.62)',
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(15, 23, 42, 0.56)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  leadCardBody: {
-    paddingHorizontal: 13,
-    paddingTop: 11,
-    paddingBottom: 12,
+  leadBottomContent: {
+    gap: 7,
   },
-  leadCardTitle: {
+  leadOverlayTitle: {
+    color: '#FFFFFF',
     fontWeight: '800',
-    letterSpacing: -0.2,
-    marginBottom: 5,
+    letterSpacing: -0.25,
+    textShadowColor: 'rgba(0, 0, 0, 0.45)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
-  leadCardSnippet: {
-    fontWeight: '400',
-    marginBottom: 8,
-  },
-  leadCardFooter: {
+  leadOverlayFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  leadCardTime: {
-    fontWeight: '500',
+  leadOverlayTime: {
+    color: 'rgba(241, 245, 249, 0.86)',
+    fontWeight: '600',
   },
-  readMoreHint: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
+  leadOverlayReadPill: {
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
   },
-  readMoreHintText: {
-    fontWeight: '800',
+  leadOverlayReadText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
   },
 
-  // Portal Sub-Articles & Compact Rows
+  // Landscape Odd-Tail Photo Card
+  landscapePhotoCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 10,
+    gap: 11,
+  },
+  landscapeBody: {
+    flex: 1,
+  },
+  landscapeThumbWrap: {
+    width: 120,
+    height: 84,
+    borderRadius: 12,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  landscapeCornerBookmark: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(15, 23, 42, 0.58)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // Compact Mode (Larger 4:3 Landscape Thumbnails)
   portalListBox: {
     borderRadius: 16,
     borderWidth: 1,
     overflow: 'hidden',
-  },
-  portalRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    gap: 10,
   },
   portalRowLeft: {
     flex: 1,
@@ -1076,42 +1100,21 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: -0.15,
   },
-  portalRowRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  portalThumbWrap: {
-    width: 68,
-    height: 68,
-    borderRadius: 10,
-    overflow: 'hidden',
-  },
-  portalBookmarkBtn: {
-    padding: 3,
-  },
-
-  // Compact Mode Specific
   compactRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 10,
-    paddingHorizontal: 12,
-    gap: 9,
-  },
-  compactIndex: {
-    width: 18,
-    fontWeight: '900',
-    textAlign: 'center',
+    paddingHorizontal: 11,
+    gap: 11,
   },
   compactThumbWrap: {
-    width: 58,
-    height: 58,
-    borderRadius: 9,
+    width: 92,
+    height: 68,
+    borderRadius: 11,
     overflow: 'hidden',
   },
 
-  // Grid Mode
+  // Photo Grid Cards (Shared by Hybrid & Grid Modes)
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1119,26 +1122,32 @@ const styles = StyleSheet.create({
   },
   gridCard: {
     width: CARD_WIDTH,
-    borderRadius: 14,
+    borderRadius: 15,
     borderWidth: 1,
     overflow: 'hidden',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 2,
-    elevation: 1,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
   },
   gridMediaWrap: {
     width: '100%',
-    height: 110,
+    height: 132,
     position: 'relative',
   },
-  gridMediaScrim: {
+  gridCornerBookmark: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 42,
+    top: 7,
+    right: 7,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(15, 23, 42, 0.56)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cardImage: {
     width: '100%',
@@ -1146,21 +1155,23 @@ const styles = StyleSheet.create({
   },
   floatingSource: {
     position: 'absolute',
-    bottom: 6,
-    left: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 5,
-    maxWidth: 110,
+    bottom: 7,
+    left: 7,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 6,
+    maxWidth: 118,
   },
   floatingSourceText: {
     color: '#F1F5F9',
     fontWeight: '700',
   },
   gridCardBody: {
-    padding: 9,
+    paddingHorizontal: 10,
+    paddingTop: 9,
+    paddingBottom: 10,
     justifyContent: 'space-between',
-    minHeight: 74,
+    minHeight: 72,
   },
   gridCardTitle: {
     fontWeight: '700',
@@ -1174,10 +1185,9 @@ const styles = StyleSheet.create({
   gridCardTime: {
     fontWeight: '500',
     flex: 1,
-    marginRight: 6,
   },
   bookmarkIconBtn: {
-    padding: 2,
+    padding: 3,
   },
 
   // Load More
