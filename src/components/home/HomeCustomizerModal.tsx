@@ -55,7 +55,7 @@ export function HomeCustomizerModal({ vm }: HomeCustomizerModalProps) {
       key: 'hybrid',
       icon: 'view-dashboard-outline',
       title: isEn ? 'Editorial' : 'ผสมผสาน',
-      desc: isEn ? '1 Lead + Fast List' : '1 ข่าวใหญ่ + รายการอ่านไว',
+      desc: isEn ? '1 Full Photo + 2-Col Photos' : '1 ภาพใหญ่เต็มใบ + กริดรูปคู่',
     },
     {
       key: 'grid',
@@ -67,7 +67,7 @@ export function HomeCustomizerModal({ vm }: HomeCustomizerModalProps) {
       key: 'compact',
       icon: 'format-list-bulleted',
       title: isEn ? 'Compact' : 'กระชับ',
-      desc: isEn ? 'Dense News Portal' : 'เน้นหัวข้อ อ่านได้เยอะ',
+      desc: isEn ? '4:3 Photos • Fast Scan' : 'รูปแนวนอน 4:3 อ่านได้เยอะ',
     },
   ];
 

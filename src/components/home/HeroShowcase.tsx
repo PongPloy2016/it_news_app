@@ -160,6 +160,7 @@ const HeroCarousel = memo(function HeroCarousel({
   categoryInfoMap,
   imageUrlMap,
   bookmarks,
+  isArticleRead,
   toggleBookmark,
   onOpenMenu,
   onPressArticle,
@@ -173,6 +174,7 @@ const HeroCarousel = memo(function HeroCarousel({
   categoryInfoMap: Map<string, CategoryInfo>;
   imageUrlMap: Map<string, string>;
   bookmarks: Record<string, NewsArticle>;
+  isArticleRead: (articleId: string) => boolean;
   toggleBookmark: (article: NewsArticle) => void;
   onOpenMenu: (article: NewsArticle) => void;
   onPressArticle: Props['onPressArticle'];
@@ -238,6 +240,8 @@ const HeroCarousel = memo(function HeroCarousel({
       const catInfo = categoryInfoMap.get(item.id)!;
       const sourceInfo = getSourceDisplayInfo(item.link, item.author, catInfo.label);
       const isBookmarked = Boolean(bookmarks[item.id]);
+      const isRead = isArticleRead(item.id);
+      const hasVideo = Boolean(item.videoUrl);
 
       return (
         <Pressable
@@ -255,7 +259,7 @@ const HeroCarousel = memo(function HeroCarousel({
               width: CARD_WIDTH,
               backgroundColor: colors.surfaceVariant,
               borderColor: colors.border,
-              opacity: pressed ? 0.94 : 1,
+              opacity: pressed ? 0.94 : isRead ? 0.86 : 1,
             },
           ]}
         >
@@ -300,7 +304,14 @@ const HeroCarousel = memo(function HeroCarousel({
                   </Text>
                 </View>
 
-                {index === 0 && (
+                {hasVideo ? (
+                  <View style={styles.videoBadgePill}>
+                    <MaterialCommunityIcons name="play" size={11 * scale} color="#FFFFFF" />
+                    <Text style={[styles.videoBadgeText, { fontSize: 10 * scale }]}>
+                      {isEn ? 'Video' : 'วิดีโอ'}
+                    </Text>
+                  </View>
+                ) : index === 0 ? (
                   <View style={styles.featuredTag}>
                     <MaterialCommunityIcons
                       name="star-four-points"
@@ -309,6 +320,15 @@ const HeroCarousel = memo(function HeroCarousel({
                     />
                     <Text style={[styles.featuredTagText, { fontSize: 10 * scale }]}>
                       {isEn ? 'TOP STORY' : 'เรื่องเด่น'}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {isRead && (
+                  <View style={styles.readOverlayPill}>
+                    <MaterialCommunityIcons name="check" size={10 * scale} color="#E2E8F0" />
+                    <Text style={[styles.readOverlayText, { fontSize: 9.5 * scale }]}>
+                      {isEn ? 'Read' : 'อ่านแล้ว'}
                     </Text>
                   </View>
                 )}
@@ -406,6 +426,7 @@ const HeroCarousel = memo(function HeroCarousel({
       imageUrlMap,
       categoryInfoMap,
       bookmarks,
+      isArticleRead,
       allArticlesWithImages,
       colors.surfaceVariant,
       colors.border,
@@ -484,7 +505,15 @@ export const HeroShowcase = memo(function HeroShowcase({
   highlightArticles,
   onPressArticle,
 }: Props) {
-  const { colors, scale, resolvedLanguage, feedGroups, toggleBookmark, bookmarks } = useNews();
+  const {
+    colors,
+    scale,
+    resolvedLanguage,
+    feedGroups,
+    toggleBookmark,
+    bookmarks,
+    isArticleRead,
+  } = useNews();
   const [imageErrors, setImageErrors] = useState<Record<string, number>>({});
   const [menuArticle, setMenuArticle] = useState<NewsArticle | null>(null);
   const isEn = resolvedLanguage === 'en';
@@ -644,6 +673,8 @@ export const HeroShowcase = memo(function HeroShowcase({
       const catInfo = categoryInfoMap.get(article.id) || getArticleCategoryInfo(article);
       const sourceInfo = getSourceDisplayInfo(article.link, article.author, catInfo.label);
       const isBookmarked = Boolean(bookmarks[article.id]);
+      const isRead = isArticleRead(article.id);
+      const hasVideo = Boolean(article.videoUrl);
 
       return (
         <Pressable
@@ -661,7 +692,7 @@ export const HeroShowcase = memo(function HeroShowcase({
               width: STORY_CARD_WIDTH,
               backgroundColor: colors.surfaceVariant,
               borderColor: colors.border,
-              opacity: pressed ? 0.93 : 1,
+              opacity: pressed ? 0.93 : isRead ? 0.78 : 1,
             },
           ]}
         >
@@ -723,6 +754,27 @@ export const HeroShowcase = memo(function HeroShowcase({
 
             {/* Bottom Content Overlay */}
             <View style={styles.storyBottomWrap}>
+              {(hasVideo || isRead) && (
+                <View style={styles.storyBadgesRow}>
+                  {hasVideo && (
+                    <View style={styles.videoBadgePill}>
+                      <MaterialCommunityIcons name="play" size={10.5 * scale} color="#FFFFFF" />
+                      <Text style={[styles.videoBadgeText, { fontSize: 9.5 * scale }]}>
+                        {isEn ? 'Video' : 'วิดีโอ'}
+                      </Text>
+                    </View>
+                  )}
+                  {isRead && (
+                    <View style={styles.readOverlayPill}>
+                      <MaterialCommunityIcons name="check" size={10 * scale} color="#E2E8F0" />
+                      <Text style={[styles.readOverlayText, { fontSize: 9.5 * scale }]}>
+                        {isEn ? 'Read' : 'อ่านแล้ว'}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              )}
+
               <Text
                 numberOfLines={2}
                 style={[
@@ -768,10 +820,12 @@ export const HeroShowcase = memo(function HeroShowcase({
       imageUrlMap,
       categoryInfoMap,
       bookmarks,
+      isArticleRead,
       allArticlesWithImages,
       colors.border,
       colors.surfaceVariant,
       scale,
+      isEn,
       onPressArticle,
       handleImageError,
       toggleBookmark,
@@ -794,6 +848,7 @@ export const HeroShowcase = memo(function HeroShowcase({
           categoryInfoMap={categoryInfoMap}
           imageUrlMap={imageUrlMap}
           bookmarks={bookmarks}
+          isArticleRead={isArticleRead}
           toggleBookmark={toggleBookmark}
           onOpenMenu={setMenuArticle}
           onPressArticle={onPressArticle}
@@ -888,6 +943,8 @@ export const HeroShowcase = memo(function HeroShowcase({
             const catInfo = categoryInfoMap.get(leadHighlight.id) || getArticleCategoryInfo(leadHighlight);
             const sourceInfo = getSourceDisplayInfo(leadHighlight.link, leadHighlight.author, catInfo.label);
             const isBookmarked = Boolean(bookmarks[leadHighlight.id]);
+            const isRead = isArticleRead(leadHighlight.id);
+            const hasVideo = Boolean(leadHighlight.videoUrl);
 
             return (
               <Pressable
@@ -904,7 +961,7 @@ export const HeroShowcase = memo(function HeroShowcase({
                   {
                     backgroundColor: colors.surfaceVariant,
                     borderColor: colors.border,
-                    opacity: pressed ? 0.93 : 1,
+                    opacity: pressed ? 0.93 : isRead ? 0.78 : 1,
                   },
                 ]}
               >
@@ -946,6 +1003,27 @@ export const HeroShowcase = memo(function HeroShowcase({
                   </View>
 
                   <View>
+                    {(hasVideo || isRead) && (
+                      <View style={[styles.storyBadgesRow, { marginBottom: 5 }]}>
+                        {hasVideo && (
+                          <View style={styles.videoBadgePill}>
+                            <MaterialCommunityIcons name="play" size={10.5 * scale} color="#FFFFFF" />
+                            <Text style={[styles.videoBadgeText, { fontSize: 9.5 * scale }]}>
+                              {isEn ? 'Video' : 'วิดีโอ'}
+                            </Text>
+                          </View>
+                        )}
+                        {isRead && (
+                          <View style={styles.readOverlayPill}>
+                            <MaterialCommunityIcons name="check" size={10 * scale} color="#E2E8F0" />
+                            <Text style={[styles.readOverlayText, { fontSize: 9.5 * scale }]}>
+                              {isEn ? 'Read' : 'อ่านแล้ว'}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                    )}
+
                     <Text
                       numberOfLines={2}
                       style={[
@@ -990,6 +1068,8 @@ export const HeroShowcase = memo(function HeroShowcase({
                 const catInfo = categoryInfoMap.get(article.id) || getArticleCategoryInfo(article);
                 const sourceInfo = getSourceDisplayInfo(article.link, article.author, catInfo.label);
                 const isBookmarked = Boolean(bookmarks[article.id]);
+                const isRead = isArticleRead(article.id);
+                const hasVideo = Boolean(article.videoUrl);
 
                 return (
                   <Pressable
@@ -1008,7 +1088,7 @@ export const HeroShowcase = memo(function HeroShowcase({
                         width: HIGHLIGHT_CARD_WIDTH,
                         backgroundColor: colors.surface,
                         borderColor: colors.border,
-                        opacity: pressed ? 0.91 : 1,
+                        opacity: pressed ? 0.91 : isRead ? 0.76 : 1,
                       },
                     ]}
                   >
@@ -1069,6 +1149,20 @@ export const HeroShowcase = memo(function HeroShowcase({
                           {catInfo.label}
                         </Text>
                       </View>
+
+                      {/* Bottom-Right Video or Read Pill */}
+                      {hasVideo ? (
+                        <View style={styles.highlightVideoBadge}>
+                          <MaterialCommunityIcons name="play" size={10 * scale} color="#FFFFFF" />
+                          <Text style={[styles.videoBadgeText, { fontSize: 9 * scale }]}>
+                            {isEn ? 'Video' : 'วิดีโอ'}
+                          </Text>
+                        </View>
+                      ) : isRead ? (
+                        <View style={styles.highlightReadBadge}>
+                          <MaterialCommunityIcons name="check" size={10 * scale} color="#E2E8F0" />
+                        </View>
+                      ) : null}
                     </View>
 
                     <View style={styles.highlightCardBody}>
@@ -1077,9 +1171,10 @@ export const HeroShowcase = memo(function HeroShowcase({
                         style={[
                           styles.highlightTitle,
                           {
-                            color: colors.text,
+                            color: isRead ? colors.muted : colors.text,
                             fontSize: 12.8 * scale,
                             lineHeight: 18.5 * scale,
+                            fontWeight: isRead ? '600' : '700',
                             fontFamily: typography.fontFamily,
                           },
                         ]}
@@ -1611,6 +1706,65 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
 
+  storyBadgesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flexWrap: 'wrap',
+  },
+  videoBadgePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2.5,
+    backgroundColor: 'rgba(239, 68, 68, 0.92)',
+    paddingHorizontal: 7.5,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  videoBadgeText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
+  readOverlayPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2.5,
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  readOverlayText: {
+    color: '#E2E8F0',
+    fontWeight: '700',
+  },
+  highlightVideoBadge: {
+    position: 'absolute',
+    bottom: 7,
+    right: 7,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: 'rgba(239, 68, 68, 0.92)',
+    paddingHorizontal: 6.5,
+    paddingVertical: 2.5,
+    borderRadius: 6,
+  },
+  highlightReadBadge: {
+    position: 'absolute',
+    bottom: 7,
+    right: 7,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   // Modal Styles
   modalOverlay: {
     flex: 1,

@@ -56,7 +56,7 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
   onViewAll,
 }: Props) {
   const navigation = useNavigation<any>();
-  const { colors, scale, bookmarks, toggleBookmark, isDark, resolvedLanguage } = useNews();
+  const { colors, scale, bookmarks, toggleBookmark, isArticleRead, isDark, resolvedLanguage } = useNews();
   const visual = getCategoryVisual(group.key, group.label, group.color, resolvedLanguage);
   const [imageErrors, setImageErrors] = useState<Record<string, number>>({});
   const [extraCount, setExtraCount] = useState(0);
@@ -127,6 +127,8 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
   ) => {
     const imgUri = getImageUrl(article);
     const isBookmarked = Boolean(bookmarks[article.id]);
+    const isRead = isArticleRead(article.id);
+    const hasVideo = Boolean(article.videoUrl);
     const sourceLabel = getSourceLabel(article);
 
     return (
@@ -145,7 +147,7 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
           {
             backgroundColor: colors.surface,
             borderColor: colors.border,
-            opacity: pressed ? 0.89 : 1,
+            opacity: pressed ? 0.89 : isRead ? 0.76 : 1,
           },
         ]}
       >
@@ -186,6 +188,19 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
               {sourceLabel}
             </Text>
           </View>
+
+          {hasVideo ? (
+            <View style={styles.cardVideoBadge}>
+              <MaterialCommunityIcons name="play" size={10 * scale} color="#FFFFFF" />
+              <Text style={[styles.videoBadgeText, { fontSize: 9 * scale }]}>
+                {isEn ? 'Video' : 'วิดีโอ'}
+              </Text>
+            </View>
+          ) : isRead ? (
+            <View style={styles.cardReadCircle}>
+              <MaterialCommunityIcons name="check" size={10 * scale} color="#E2E8F0" />
+            </View>
+          ) : null}
         </View>
 
         <View style={styles.gridCardBody}>
@@ -194,9 +209,10 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
             style={[
               styles.gridCardTitle,
               {
-                color: colors.text,
+                color: isRead ? colors.muted : colors.text,
                 fontSize: 12.8 * scale,
                 lineHeight: 18.5 * scale,
+                fontWeight: isRead ? '600' : '700',
                 fontFamily: typography.fontFamily,
               },
             ]}
@@ -213,6 +229,14 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
                 ? formatRelative(article.publishedMillis)
                 : 'ล่าสุด'}
             </Text>
+            {isRead && (
+              <View style={styles.footerReadTag}>
+                <MaterialCommunityIcons name="check" size={10 * scale} color={colors.muted} />
+                <Text style={[styles.footerReadText, { color: colors.muted, fontSize: 9.5 * scale }]}>
+                  {isEn ? 'Read' : 'อ่านแล้ว'}
+                </Text>
+              </View>
+            )}
           </View>
         </View>
       </Pressable>
@@ -224,6 +248,8 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
     const subArticles = displayArticles.slice(1);
     const leadImgUri = getImageUrl(leadArticle);
     const leadBookmarked = Boolean(bookmarks[leadArticle.id]);
+    const leadRead = isArticleRead(leadArticle.id);
+    const leadHasVideo = Boolean(leadArticle.videoUrl);
     const leadSource = getSourceLabel(leadArticle);
 
     const hasOddTail = subArticles.length % 2 === 1;
@@ -247,7 +273,7 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
             {
               backgroundColor: colors.surfaceVariant,
               borderColor: colors.border,
-              opacity: pressed ? 0.92 : 1,
+              opacity: pressed ? 0.92 : leadRead ? 0.8 : 1,
             },
           ]}
         >
@@ -264,10 +290,28 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
             style={styles.leadOverlayGradient}
           >
             <View style={styles.leadTopRow}>
-              <View style={[styles.leadSourceBadge, { backgroundColor: withAlpha(group.color, 0.92) }]}>
-                <Text numberOfLines={1} style={[styles.leadSourceBadgeText, { fontSize: 10 * scale }]}>
-                  {leadSource}
-                </Text>
+              <View style={styles.leadTopLeftGroup}>
+                <View style={[styles.leadSourceBadge, { backgroundColor: withAlpha(group.color, 0.92) }]}>
+                  <Text numberOfLines={1} style={[styles.leadSourceBadgeText, { fontSize: 10 * scale }]}>
+                    {leadSource}
+                  </Text>
+                </View>
+                {leadHasVideo && (
+                  <View style={styles.videoBadgePill}>
+                    <MaterialCommunityIcons name="play" size={10.5 * scale} color="#FFFFFF" />
+                    <Text style={[styles.videoBadgeText, { fontSize: 9.5 * scale }]}>
+                      {isEn ? 'Video' : 'วิดีโอ'}
+                    </Text>
+                  </View>
+                )}
+                {leadRead && (
+                  <View style={styles.readOverlayPill}>
+                    <MaterialCommunityIcons name="check" size={10 * scale} color="#E2E8F0" />
+                    <Text style={[styles.readOverlayText, { fontSize: 9.5 * scale }]}>
+                      {isEn ? 'Read' : 'อ่านแล้ว'}
+                    </Text>
+                  </View>
+                )}
               </View>
 
               <Pressable
@@ -336,6 +380,8 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
         {tailSub && (() => {
           const imgUri = getImageUrl(tailSub);
           const isBookmarked = Boolean(bookmarks[tailSub.id]);
+          const isRead = isArticleRead(tailSub.id);
+          const hasVideo = Boolean(tailSub.videoUrl);
           const sourceLabel = getSourceLabel(tailSub);
 
           return (
@@ -353,7 +399,7 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
                 {
                   backgroundColor: colors.surface,
                   borderColor: colors.border,
-                  opacity: pressed ? 0.9 : 1,
+                  opacity: pressed ? 0.9 : isRead ? 0.76 : 1,
                 },
               ]}
             >
@@ -372,6 +418,14 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
                   >
                     {tailSub.publishedMillis ? formatRelative(tailSub.publishedMillis) : 'ล่าสุด'}
                   </Text>
+                  {isRead && (
+                    <MaterialCommunityIcons
+                      name="check-circle-outline"
+                      size={12 * scale}
+                      color={colors.muted}
+                      style={{ marginLeft: 5 }}
+                    />
+                  )}
                 </View>
 
                 <Text
@@ -379,9 +433,10 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
                   style={[
                     styles.portalTitle,
                     {
-                      color: colors.text,
+                      color: isRead ? colors.muted : colors.text,
                       fontSize: 13.5 * scale,
                       lineHeight: 19.5 * scale,
+                      fontWeight: isRead ? '600' : '700',
                       fontFamily: typography.fontFamily,
                     },
                   ]}
@@ -406,6 +461,11 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
                     color={isBookmarked ? '#FDE047' : '#FFFFFF'}
                   />
                 </Pressable>
+                {hasVideo && (
+                  <View style={styles.miniVideoBadge}>
+                    <MaterialCommunityIcons name="play" size={9.5 * scale} color="#FFFFFF" />
+                  </View>
+                )}
               </View>
             </Pressable>
           );
@@ -435,6 +495,8 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
       {displayArticles.map((article, idx) => {
         const imgUri = getImageUrl(article);
         const isBookmarked = Boolean(bookmarks[article.id]);
+        const isRead = isArticleRead(article.id);
+        const hasVideo = Boolean(article.videoUrl);
         const sourceLabel = getSourceLabel(article);
 
         return (
@@ -454,6 +516,7 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
                 borderBottomWidth: StyleSheet.hairlineWidth,
                 borderBottomColor: colors.border,
               },
+              isRead && { opacity: 0.76 },
               pressed && { backgroundColor: withAlpha(group.color, 0.06) },
             ]}
           >
@@ -464,6 +527,11 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
               ]}
             >
               {renderThumbnail(article, imgUri, styles.cardImage, 20)}
+              {hasVideo && (
+                <View style={styles.miniVideoBadge}>
+                  <MaterialCommunityIcons name="play" size={9.5 * scale} color="#FFFFFF" />
+                </View>
+              )}
             </View>
 
             <View style={styles.portalRowLeft}>
@@ -472,9 +540,10 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
                 style={[
                   styles.portalTitle,
                   {
-                    color: colors.text,
+                    color: isRead ? colors.muted : colors.text,
                     fontSize: 13.5 * scale,
                     lineHeight: 19 * scale,
+                    fontWeight: isRead ? '600' : '700',
                     marginBottom: 5,
                     fontFamily: typography.fontFamily,
                   },
@@ -504,6 +573,14 @@ export const CategorySectionBlock = memo(function CategorySectionBlock({
                     ? formatRelative(article.publishedMillis)
                     : 'ล่าสุด'}
                 </Text>
+                {isRead && (
+                  <MaterialCommunityIcons
+                    name="check-circle-outline"
+                    size={12 * scale}
+                    color={colors.muted}
+                    style={{ marginLeft: 5 }}
+                  />
+                )}
               </View>
             </View>
 
@@ -981,16 +1058,55 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
+  },
+  leadTopLeftGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+    flexWrap: 'nowrap',
   },
   leadSourceBadge: {
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 999,
-    maxWidth: 180,
+    maxWidth: 160,
+    flexShrink: 1,
   },
   leadSourceBadgeText: {
     color: '#FFFFFF',
     fontWeight: '800',
+  },
+  videoBadgePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2.5,
+    backgroundColor: 'rgba(239, 68, 68, 0.92)',
+    paddingHorizontal: 7.5,
+    paddingVertical: 3,
+    borderRadius: 999,
+    flexShrink: 0,
+  },
+  videoBadgeText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
+  readOverlayPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2.5,
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 999,
+    flexShrink: 0,
+  },
+  readOverlayText: {
+    color: '#E2E8F0',
+    fontWeight: '700',
   },
   leadBookmarkBtn: {
     width: 32,
@@ -1001,6 +1117,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   leadBottomContent: {
     gap: 7,
@@ -1065,6 +1182,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  miniVideoBadge: {
+    position: 'absolute',
+    bottom: 5,
+    right: 5,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: 'rgba(239, 68, 68, 0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 
   // Compact Mode (Larger 4:3 Landscape Thumbnails)
   portalListBox: {
@@ -1112,6 +1240,7 @@ const styles = StyleSheet.create({
     height: 68,
     borderRadius: 11,
     overflow: 'hidden',
+    position: 'relative',
   },
 
   // Photo Grid Cards (Shared by Hybrid & Grid Modes)
@@ -1160,11 +1289,36 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2.5,
     borderRadius: 6,
-    maxWidth: 118,
+    maxWidth: 110,
   },
   floatingSourceText: {
     color: '#F1F5F9',
     fontWeight: '700',
+  },
+  cardVideoBadge: {
+    position: 'absolute',
+    bottom: 7,
+    right: 7,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: 'rgba(239, 68, 68, 0.92)',
+    paddingHorizontal: 6.5,
+    paddingVertical: 2.5,
+    borderRadius: 6,
+  },
+  cardReadCircle: {
+    position: 'absolute',
+    bottom: 7,
+    right: 7,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   gridCardBody: {
     paddingHorizontal: 10,
@@ -1181,10 +1335,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 6,
   },
   gridCardTime: {
     fontWeight: '500',
     flex: 1,
+  },
+  footerReadTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    flexShrink: 0,
+  },
+  footerReadText: {
+    fontWeight: '600',
   },
   bookmarkIconBtn: {
     padding: 3,
