@@ -15,11 +15,12 @@ on:
   workflow_dispatch:
     inputs:
       track:
-        description: 'Google Play Track to upload to'
+        description: 'Google Play Track (auto = production on main, internal on sub-branches)'
         required: true
-        default: 'internal'
+        default: 'auto'
         type: choice
         options:
+          - auto
           - internal
           - alpha
           - beta
@@ -94,11 +95,14 @@ jobs:
           EXPO_PUBLIC_SUPABASE_ANON_KEY=${EXPO_PUBLIC_SUPABASE_ANON_KEY}
           EOF
 
-      - name: Resolve version info (auto-bump versionCode to avoid duplicates)
+      - name: Resolve version & Play Store track info
         id: version_info
         env:
           VERSION_CODE_OVERRIDE: ${{ inputs.version_code_override }}
           RUN_NUMBER: ${{ github.run_number }}
+          INPUT_TRACK: ${{ inputs.track }}
+          TARGET_REF: ${{ github.ref }}
+          TARGET_EVENT: ${{ github.event_name }}
         run: |
           node -e '
             const fs = require("fs");
@@ -119,11 +123,25 @@ jobs:
             }
             appJson.expo.android.versionCode = finalCode;
             fs.writeFileSync("app.json", JSON.stringify(appJson, null, 2) + "\n");
+
+            const rawTrack = (process.env.INPUT_TRACK || "").trim();
+            const ref = process.env.TARGET_REF || "";
+            const eventName = process.env.TARGET_EVENT || "";
+            const isMainOrRelease = ref === "refs/heads/main" || ref === "main" || eventName === "release";
+            const playTrack =
+              rawTrack && rawTrack !== "auto"
+                ? rawTrack
+                : isMainOrRelease
+                  ? "production"
+                  : "internal";
+
             const versionName = appJson.expo.version;
             const out = process.env.GITHUB_OUTPUT;
             fs.appendFileSync(out, `version_name=${versionName}\n`);
             fs.appendFileSync(out, `version_code=${finalCode}\n`);
+            fs.appendFileSync(out, `play_track=${playTrack}\n`);
             console.log(`Building Android v${versionName} (versionCode ${finalCode}, run #${runNumber})`);
+            console.log(`Resolved Google Play track: ${playTrack} (ref: ${ref}, event: ${eventName}, input: ${rawTrack || "none"})`);
           '
 
       - name: Generate Android native project (Expo Prebuild)
@@ -187,7 +205,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.pongploydev.technewsth.app
           releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
-          tracks: ${{ inputs.track || 'internal' }}
+          tracks: ${{ steps.version_info.outputs.play_track }}
           status: ${{ inputs.release_status || 'completed' }}
           releaseName: v${{ steps.version_info.outputs.version_name }} (${{ steps.version_info.outputs.version_code }})
 
