@@ -20,6 +20,11 @@ import { HomeEditorialSkeleton } from '../../../components/SkeletonCard';
 import { FlashDispatchTicker } from '../../../components/home/FlashDispatchTicker';
 import { HeroShowcase } from '../../../components/home/HeroShowcase';
 import { HomeEditorialHeader } from '../../../components/home/HomeEditorialHeader';
+import {
+  ActiveVideoModalItem,
+  HomeVideoPlayerModal,
+} from '../../../components/home/HomeVideoPlayerModal';
+import { VideoNewsShowcase } from '../../../components/home/VideoNewsShowcase';
 import { CategoryQuickNav } from '../../../components/home/CategoryQuickNav';
 import { CategorySectionBlock } from '../../../components/home/CategorySectionBlock';
 import { withAlpha } from '../constants';
@@ -43,6 +48,7 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
     tickerArticles,
     heroArticles,
     highlightArticles,
+    videoArticles,
     feedGroups,
     orderedHomeGroups,
     homePrefs,
@@ -64,6 +70,7 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
 
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [showReadyPill, setShowReadyPill] = useState(false);
+  const [activeVideoItem, setActiveVideoItem] = useState<ActiveVideoModalItem | null>(null);
   const wasBusyRef = useRef(false);
   const isEn = resolvedLanguage === 'en';
   const hiddenCount = homePrefs.hiddenCategories.length;
@@ -92,6 +99,19 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
   const handleOpenCustomizer = useCallback(
     () => setIsHomeCustomizerOpen(true),
     [setIsHomeCustomizerOpen],
+  );
+
+  const handlePlayVideo = useCallback(
+    (
+      article: ActiveVideoModalItem['article'],
+      categoryKey?: string,
+      categoryLabel?: string,
+      categoryColor?: string,
+    ) => {
+      if (!article.videoUrl) return;
+      setActiveVideoItem({ article, categoryKey, categoryLabel, categoryColor });
+    },
+    [],
   );
 
   const handleScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -165,10 +185,20 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
             heroArticles={heroArticles}
             highlightArticles={highlightArticles}
             onPressArticle={handlePressArticle}
+            onPlayVideo={handlePlayVideo}
           />
         )}
 
-        {/* 3. Quick Category Jump Bar (แถบทางลัดหมวดหมู่) */}
+        {/* 3. Video News Showcase (คลิปข่าว / วิดีโอแนะนำ - แตะเล่นได้ทันทีบนหน้าแรก) */}
+        {homePrefs.showVideos && videoArticles.length > 0 && (
+          <VideoNewsShowcase
+            videos={videoArticles}
+            onPlayVideo={setActiveVideoItem}
+            onPressArticle={handlePressArticle}
+          />
+        )}
+
+        {/* 4. Quick Category Jump Bar (แถบทางลัดหมวดหมู่) */}
         {remoteSettings.home_quick_nav_enabled !== false && homePrefs.showQuickNav && (
           <CategoryQuickNav
             groups={orderedHomeGroups}
@@ -193,6 +223,7 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
       homePrefs.sectionLayout,
       homePrefs.showTicker,
       homePrefs.showHero,
+      homePrefs.showVideos,
       homePrefs.showQuickNav,
       cycleHomeSectionLayout,
       remoteSettings.home_customizer_enabled,
@@ -200,6 +231,7 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
       remoteSettings.home_hero_enabled,
       remoteSettings.home_quick_nav_enabled,
       handleOpenCustomizer,
+      handlePlayVideo,
       isRefreshing,
       showReadyPill,
       loadProgress,
@@ -212,6 +244,7 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
       handlePressArticle,
       heroArticles,
       highlightArticles,
+      videoArticles,
       categorySections,
       handleSelectCategoryQuickNav,
     ],
@@ -307,6 +340,7 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
             onToggleFollow={toggleFollowCategory}
             onHideCategory={toggleHideCategory}
             onPressArticle={handlePressArticle}
+            onPlayVideo={handlePlayVideo}
             onViewAll={handleViewAllCategory}
           />
           {shouldShowAd && <AdCard style={styles.inFeedSectionAd} />}
@@ -321,6 +355,7 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
       toggleFollowCategory,
       toggleHideCategory,
       handlePressArticle,
+      handlePlayVideo,
       handleViewAllCategory,
     ],
   );
@@ -436,6 +471,14 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
           styles.bottomAdBanner,
           { backgroundColor: colors.surface, borderTopColor: colors.border },
         ]}
+      />
+
+      <HomeVideoPlayerModal
+        item={activeVideoItem}
+        onClose={() => setActiveVideoItem(null)}
+        onOpenArticle={(article, categoryKey, categoryLabel) =>
+          handlePressArticle(article, undefined, categoryKey, categoryLabel)
+        }
       />
     </View>
   );

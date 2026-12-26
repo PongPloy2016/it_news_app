@@ -14,24 +14,7 @@ import { withAlpha } from '../../screens/latest/constants';
 import { useNews } from '../../store/NewsContext';
 import { NewsArticle } from '../../types';
 import { getDiverseArticleImage } from '../../utils/articleVisuals';
-import { sanitizeImageUrl } from '../../utils/content';
-
-function cleanSource(raw?: string): string {
-  if (!raw) return 'ข่าวด่วน';
-  const name = raw.split('·')[0]?.trim() || '';
-  if (name.includes('@')) {
-    const lower = name.toLowerCase();
-    if (lower.includes('thaipbs')) return 'Thai PBS';
-    if (lower.includes('blognone')) return 'Blognone';
-    if (lower.includes('droidsans')) return 'DroidSans';
-    const domainPart = name.split('@')[1];
-    if (domainPart) {
-      const base = domainPart.split('.')[0];
-      return base.charAt(0).toUpperCase() + base.slice(1);
-    }
-  }
-  return name || 'ข่าวด่วน';
-}
+import { getSourceDisplayInfo, sanitizeImageUrl } from '../../utils/content';
 
 interface Props {
   articles: NewsArticle[];
@@ -153,7 +136,11 @@ export const FlashDispatchTicker = memo(function FlashDispatchTicker({ articles,
 
   const safeIndex = currentIndex % validArticles.length;
   const currentArticle = validArticles[safeIndex];
-  const sourceOrCategory = cleanSource(currentArticle.author);
+  const sourceOrCategory = getSourceDisplayInfo(
+    currentArticle.link,
+    currentArticle.author,
+    resolvedLanguage === 'en' ? 'Breaking' : 'ข่าวด่วน',
+  ).sourceName;
   const thumbUri =
     sanitizeImageUrl(currentArticle.imageUrl) || getDiverseArticleImage(currentArticle);
 

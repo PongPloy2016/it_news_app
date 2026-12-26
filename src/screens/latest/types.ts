@@ -1,6 +1,7 @@
 import { FlatList, ScrollView } from 'react-native';
 import { UnderlineTabItem } from '../../components/UnderlineTabBar';
 import { FeedGroup, FeedSource } from '../../config';
+import { HomeVideoEntry } from '../../services/homeSectionsService';
 import { AppColors } from '../../theme';
 import { AppSettings, NewsArticle, RemoteAppSettings } from '../../types';
 
@@ -12,6 +13,7 @@ export interface HomePreferences {
   sectionLayout: HomeSectionLayout;
   showTicker: boolean;
   showHero: boolean;
+  showVideos: boolean;
   showQuickNav: boolean;
   hiddenCategories: string[];
 }
@@ -43,7 +45,7 @@ export interface LatestViewModel {
   setIsHomeCustomizerOpen: (open: boolean) => void;
   setHomeSectionLayout: (layout: HomeSectionLayout) => void;
   cycleHomeSectionLayout: () => void;
-  toggleHomeWidget: (key: 'showTicker' | 'showHero' | 'showQuickNav') => void;
+  toggleHomeWidget: (key: 'showTicker' | 'showHero' | 'showVideos' | 'showQuickNav') => void;
   toggleFollowCategory: (categoryKey: string) => void;
   toggleHideCategory: (categoryKey: string) => void;
   resetHomePreferences: () => void;
@@ -72,6 +74,7 @@ export interface LatestViewModel {
   loadingStageText: string;
   heroArticles: NewsArticle[];
   highlightArticles: NewsArticle[];
+  videoArticles: HomeVideoEntry[];
   tickerArticles: NewsArticle[];
   totalAllArticlesCount: number;
   homeScrollRef: React.RefObject<FlatList<any> | null>;
@@ -88,6 +91,7 @@ export interface LatestViewModel {
   isAggregateFeed: boolean;
   categoryHeroArticles: NewsArticle[];
   categoryHighlightArticles: NewsArticle[];
+  categoryVideoArticles: HomeVideoEntry[];
   categoryTickerArticles: NewsArticle[];
   sourceSections: { source: FeedSource; articles: NewsArticle[] }[];
   sourceLayouts: Record<string, number>;

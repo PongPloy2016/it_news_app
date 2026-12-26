@@ -1,10 +1,12 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { LinearGradient } from 'expo-linear-gradient';
+import { memo, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FeedGroup } from '../../config/categories';
 import { getCategoryVisual } from '../../config/categoryVisuals';
 import { withAlpha } from '../../screens/latest/constants';
 import { useNews } from '../../store/NewsContext';
+import { typography } from '../../theme';
 import { NewsArticle } from '../../types';
 
 interface Props {
@@ -16,60 +18,110 @@ interface Props {
   onOpenCustomizer?: () => void;
 }
 
-function QuickNavThumbnail({
+const QuickNavPhotoTile = memo(function QuickNavPhotoTile({
   imageUrl,
+  label,
   iconName,
-  fallbackColor,
+  color,
+  count,
+  isPinned,
   scale,
+  borderColor,
+  onPress,
 }: {
   imageUrl?: string;
-  iconName?: keyof typeof MaterialCommunityIcons.glyphMap;
-  fallbackColor?: string;
+  label: string;
+  iconName: keyof typeof MaterialCommunityIcons.glyphMap;
+  color: string;
+  count: number;
+  isPinned: boolean;
   scale: number;
+  borderColor: string;
+  onPress: () => void;
 }) {
   const [hasError, setHasError] = useState(false);
-  const size = 22 * scale;
-  const radius = size / 2;
 
-  if (imageUrl && !hasError) {
-    const optimized = imageUrl.includes('images.unsplash.com')
-      ? imageUrl.replace(/w=\d+/, 'w=120')
-      : imageUrl;
-
-    return (
-      <View style={[styles.thumbWrap, { width: size, height: size, borderRadius: radius }]}>
-        <Image
-          source={{ uri: optimized }}
-          style={{ width: size, height: size, borderRadius: radius }}
-          resizeMode="cover"
-          onError={() => setHasError(true)}
-        />
-      </View>
-    );
-  }
+  const optimizedUrl =
+    imageUrl && !hasError
+      ? imageUrl.includes('images.unsplash.com')
+        ? imageUrl.replace(/w=\d+/, 'w=280')
+        : imageUrl
+      : undefined;
 
   return (
-    <View
-      style={[
-        styles.thumbWrap,
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.photoTile,
         {
-          width: size,
-          height: size,
-          borderRadius: radius,
-          backgroundColor: fallbackColor || '#3B82F6',
-          alignItems: 'center',
-          justifyContent: 'center',
+          backgroundColor: withAlpha(color, 0.25),
+          borderColor: isPinned ? color : borderColor,
+          borderWidth: isPinned ? 1.5 : 1,
+          opacity: pressed ? 0.85 : 1,
+          transform: [{ scale: pressed ? 0.97 : 1 }],
         },
       ]}
     >
-      <MaterialCommunityIcons
-        name={iconName || 'newspaper'}
-        size={11 * scale}
-        color="#FFFFFF"
-      />
-    </View>
+      {optimizedUrl ? (
+        <Image
+          source={{ uri: optimizedUrl }}
+          style={StyleSheet.absoluteFill}
+          resizeMode="cover"
+          fadeDuration={0}
+          onError={() => setHasError(true)}
+        />
+      ) : (
+        <LinearGradient
+          colors={[color, withAlpha(color, 0.65)]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+      )}
+
+      <LinearGradient
+        colors={['rgba(8, 12, 22, 0.28)', 'rgba(8, 12, 22, 0.14)', 'rgba(8, 12, 22, 0.84)']}
+        locations={[0, 0.38, 1]}
+        style={styles.tileOverlay}
+      >
+        <View style={styles.tileTopRow}>
+          <View
+            style={[
+              styles.tileIconBadge,
+              {
+                backgroundColor: isPinned ? '#F59E0B' : withAlpha(color, 0.9),
+              },
+            ]}
+          >
+            <MaterialCommunityIcons
+              name={isPinned ? 'star' : iconName}
+              size={11 * scale}
+              color="#FFFFFF"
+            />
+          </View>
+
+          {count > 0 && (
+            <View style={styles.tileCountPill}>
+              <Text style={[styles.tileCountText, { fontSize: 9.5 * scale }]}>
+                {count}
+              </Text>
+            </View>
+          )}
+        </View>
+
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.tileLabel,
+            { fontSize: 11.5 * scale, fontFamily: typography.fontFamily },
+          ]}
+        >
+          {label}
+        </Text>
+      </LinearGradient>
+    </Pressable>
   );
-}
+});
 
 export function CategoryQuickNav({
   groups,
@@ -79,7 +131,7 @@ export function CategoryQuickNav({
   onSelectCategory,
   onOpenCustomizer,
 }: Props) {
-  const { colors, scale, isDark, resolvedLanguage } = useNews();
+  const { colors, scale, resolvedLanguage } = useNews();
   const isEn = resolvedLanguage === 'en';
   const followedSet = new Set(followedCategories);
 
@@ -140,7 +192,7 @@ export function CategoryQuickNav({
         )}
       </View>
 
-      {/* 2. Horizontal Scrollable Jump Pills */}
+      {/* 2. Horizontal Visual Photo Cover Tiles */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -158,66 +210,18 @@ export function CategoryQuickNav({
           const count = categorySections?.[group.key]?.length ?? 0;
 
           return (
-            <Pressable
+            <QuickNavPhotoTile
               key={`nav-${group.key}`}
+              imageUrl={visual.image}
+              label={visual.shortLabel}
+              iconName={visual.icon}
+              color={group.color}
+              count={count}
+              isPinned={isPinned}
+              scale={scale}
+              borderColor={colors.border}
               onPress={() => onSelectCategory(group.key)}
-              style={({ pressed }) => [
-                styles.pillBtn,
-                {
-                  backgroundColor: isPinned
-                    ? withAlpha(group.color, isDark ? 0.16 : 0.08)
-                    : colors.surface,
-                  borderColor: isPinned
-                    ? withAlpha(group.color, 0.45)
-                    : colors.border,
-                  opacity: pressed ? 0.78 : 1,
-                },
-              ]}
-            >
-              <QuickNavThumbnail
-                imageUrl={visual.image}
-                iconName={visual.icon}
-                fallbackColor={group.color}
-                scale={scale}
-              />
-              <Text
-                style={[
-                  styles.pillText,
-                  {
-                    color: colors.text,
-                    fontSize: 12 * scale,
-                    fontWeight: isPinned ? '800' : '600',
-                  },
-                ]}
-              >
-                {visual.shortLabel}
-              </Text>
-              {isPinned && (
-                <MaterialCommunityIcons
-                  name="star"
-                  size={11 * scale}
-                  color="#F59E0B"
-                  style={{ marginLeft: 3 }}
-                />
-              )}
-              {count > 0 && (
-                <View
-                  style={[
-                    styles.countMiniPill,
-                    { backgroundColor: withAlpha(group.color, 0.14) },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.countMiniText,
-                      { color: group.color, fontSize: 9.5 * scale },
-                    ]}
-                  >
-                    {count}
-                  </Text>
-                </View>
-              )}
-            </Pressable>
+            />
           );
         })}
       </ScrollView>
@@ -227,7 +231,7 @@ export function CategoryQuickNav({
 
 const styles = StyleSheet.create({
   container: {
-    marginBottom: 18,
+    marginBottom: 20,
   },
   headerRow: {
     flexDirection: 'row',
@@ -270,32 +274,54 @@ const styles = StyleSheet.create({
     marginHorizontal: -16,
   },
   scrollContent: {
-    gap: 8,
+    gap: 9,
     paddingHorizontal: 16,
   },
-  pillBtn: {
+  photoTile: {
+    width: 114,
+    height: 76,
+    borderRadius: 14,
+    overflow: 'hidden',
+    position: 'relative',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  tileOverlay: {
+    flex: 1,
+    justifyContent: 'space-between',
+    padding: 8,
+  },
+  tileTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: 7,
-    paddingRight: 10,
-    paddingVertical: 6,
+    justifyContent: 'space-between',
+  },
+  tileIconBadge: {
+    width: 21,
+    height: 21,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tileCountPill: {
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
     borderRadius: 999,
-    borderWidth: 1,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
   },
-  thumbWrap: {
-    marginRight: 6,
-    overflow: 'hidden',
-  },
-  pillText: {
-    fontWeight: '600',
-  },
-  countMiniPill: {
-    marginLeft: 5,
-    paddingHorizontal: 5.5,
-    paddingVertical: 1,
-    borderRadius: 999,
-  },
-  countMiniText: {
+  tileCountText: {
+    color: '#F8FAFC',
     fontWeight: '800',
+  },
+  tileLabel: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    letterSpacing: -0.1,
+    textShadowColor: 'rgba(0, 0, 0, 0.5)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
 });

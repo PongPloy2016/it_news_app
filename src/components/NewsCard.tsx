@@ -11,6 +11,7 @@ import { useNews } from '../store/NewsContext';
 import { typography } from '../theme';
 import { CardLayoutOption, NewsArticle } from '../types';
 import {
+  cleanLeadText,
   formatDateWithRelative,
   formatRelative,
   getSourceDisplayInfo,
@@ -39,6 +40,7 @@ export const NewsCard = memo(function NewsCard({
   const [imageError, setImageError] = useState(false);
   const [logoError, setLogoError] = useState(false);
   const sourceInfo = getSourceDisplayInfo(article.link, article.author);
+  const cleanDescription = cleanLeadText(article.description, article.title) || article.description;
   const rawImageUrl = sanitizeImageUrl(article.imageUrl);
   const fallbackImageUrl = !settings.dataSaverEnabled ? getDiverseArticleImage(article) : undefined;
   const displayImageUrl = !settings.dataSaverEnabled && !imageError ? (rawImageUrl || fallbackImageUrl) : undefined;
@@ -48,6 +50,7 @@ export const NewsCard = memo(function NewsCard({
   const isFresh = isArticleFresh(article);
   const isNew = isArticleNew(article);
   const isRead = isArticleRead(article.id);
+  const hasVideo = Boolean(article.videoUrl);
 
   const getBorderColor = () => {
     if (isFresh) return '#EF4444';
@@ -90,6 +93,12 @@ export const NewsCard = memo(function NewsCard({
                 <Text style={styles.gridBadgeText}>ข่าวใหม่</Text>
               </View>
             ) : null}
+            {hasVideo && (
+              <View style={styles.cardVideoPill}>
+                <MaterialCommunityIcons name="play" size={10} color="#FFFFFF" />
+                <Text style={styles.cardVideoPillText}>วิดีโอ</Text>
+              </View>
+            )}
           </View>
         ) : (
           <View style={[styles.gridNoImageWrap, { backgroundColor: colors.surfaceVariant }]}>
@@ -105,6 +114,12 @@ export const NewsCard = memo(function NewsCard({
                 <Text style={styles.gridBadgeText}>ข่าวใหม่</Text>
               </View>
             ) : null}
+            {hasVideo && (
+              <View style={styles.cardVideoPill}>
+                <MaterialCommunityIcons name="play" size={10} color="#FFFFFF" />
+                <Text style={styles.cardVideoPillText}>วิดีโอ</Text>
+              </View>
+            )}
           </View>
         )}
 
@@ -288,6 +303,11 @@ export const NewsCard = memo(function NewsCard({
               fadeDuration={0}
               onError={() => setImageError(true)}
             />
+            {hasVideo && (
+              <View style={styles.compactVideoDot}>
+                <MaterialCommunityIcons name="play" size={11} color="#FFFFFF" />
+              </View>
+            )}
           </View>
         ) : null}
       </Pressable>
@@ -330,6 +350,13 @@ export const NewsCard = memo(function NewsCard({
             <View style={[styles.magazineBadge, styles.newBadgeBg]}>
               <MaterialCommunityIcons name="fire" size={12} color="#FFFFFF" />
               <Text style={styles.magazineBadgeText}>ข่าวใหม่</Text>
+            </View>
+          ) : null}
+
+          {hasVideo ? (
+            <View style={styles.magazineVideoBadge}>
+              <MaterialCommunityIcons name="play" size={12} color="#FFFFFF" />
+              <Text style={styles.magazineBadgeText}>วิดีโอ</Text>
             </View>
           ) : null}
 
@@ -377,7 +404,7 @@ export const NewsCard = memo(function NewsCard({
           </Text>
         </View>
 
-        {article.description ? (
+        {cleanDescription ? (
           <Text
             numberOfLines={2}
             style={[
@@ -390,7 +417,7 @@ export const NewsCard = memo(function NewsCard({
               },
             ]}
           >
-            {article.description}
+            {cleanDescription}
           </Text>
         ) : null}
 
@@ -647,12 +674,53 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginLeft: 12,
     overflow: 'hidden',
+    position: 'relative',
     width: 106,
   },
   compactImage: {
     backgroundColor: '#E2E8F0',
     height: '100%',
     width: '100%',
+  },
+  compactVideoDot: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.92)',
+    borderRadius: 11,
+    bottom: 5,
+    height: 22,
+    justifyContent: 'center',
+    position: 'absolute',
+    right: 5,
+    width: 22,
+  },
+  magazineVideoBadge: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.92)',
+    borderRadius: 6,
+    bottom: 8,
+    flexDirection: 'row',
+    gap: 3,
+    left: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    position: 'absolute',
+  },
+  cardVideoPill: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.92)',
+    borderRadius: 5,
+    bottom: 6,
+    flexDirection: 'row',
+    gap: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    position: 'absolute',
+    right: 6,
+  },
+  cardVideoPillText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '800',
   },
 
   // --- Grid (รูปที่ 3) Styles ---

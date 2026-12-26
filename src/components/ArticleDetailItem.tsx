@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, memo } from 'react';
 import {
   ActivityIndicator,
   Animated,
+  DeviceEventEmitter,
   FlatList,
   Image,
   InteractionManager,
@@ -400,12 +401,20 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
         const result = await articleContentService.getFullArticle(article.link, article.id, force);
         if (result && (result.blocks.length > 0 || result.videoUrl)) {
           setFullArticleData(result);
+          if (result.videoUrl && !article.videoUrl) {
+            imageService.recordArticleVideoUrl(article.link, result.videoUrl, article.id);
+            DeviceEventEmitter.emit('ARTICLE_VIDEO_DISCOVERED', {
+              id: article.id,
+              link: article.link,
+              videoUrl: result.videoUrl,
+            });
+          }
         }
       } finally {
         setIsLoadingFullContent(false);
       }
     },
-    [article?.link, article?.id],
+    [article?.link, article?.id, article?.videoUrl],
   );
 
   const handleOpenUrl = useCallback(
@@ -448,13 +457,21 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
       setIsLoadingFullContent(false);
       if (result && (result.blocks.length > 0 || result.videoUrl)) {
         setFullArticleData(result);
+        if (result.videoUrl && !article.videoUrl) {
+          imageService.recordArticleVideoUrl(article.link, result.videoUrl, article.id);
+          DeviceEventEmitter.emit('ARTICLE_VIDEO_DISCOVERED', {
+            id: article.id,
+            link: article.link,
+            videoUrl: result.videoUrl,
+          });
+        }
       }
     });
 
     return () => {
       isMounted = false;
     };
-  }, [isActive, article?.link, article?.id, initialBlocksResult]);
+  }, [isActive, article?.link, article?.id, article?.videoUrl, initialBlocksResult]);
 
   const activeContent =
     fullArticleData?.fullText || initialBlocksResult?.fullText || article?.content || article?.description || '';

@@ -1,9 +1,10 @@
 import { NewsArticle } from '../../types';
 import {
   estimateReadingTime,
-  extractImage,
   extractImages,
   extractVideoUrl,
+  getYouTubeThumbnailUrl,
+  normalizeVideoEmbedUrl,
   parseDate,
   sanitizeImageUrl,
   stripHtml,
@@ -27,7 +28,9 @@ export function normalizeRawEntry(
   if (!link) return undefined;
 
   const title = stripHtml(extractNodeText(entry.title)) || link;
-  const summary = extractNodeText(entry.summary ?? entry.description);
+  const mediaGroup = entry['media:group'] as Record<string, unknown> | undefined;
+  const mediaDescription = extractNodeText(mediaGroup?.['media:description']);
+  const summary = extractNodeText(entry.summary ?? entry.description) || mediaDescription;
   const content = extractNodeText(entry.content ?? entry['content:encoded']);
   const fullText = summary || content;
   const publishedAt = extractNodeText(entry.published ?? entry.updated ?? entry.pubDate);
@@ -35,7 +38,6 @@ export function normalizeRawEntry(
   const author = stripHtml(extractNodeText(authorNode?.name ?? entry['dc:creator'] ?? entry.author));
 
   // Multi-image extraction (Media RSS, enclosures, and content HTML)
-  const mediaGroup = entry['media:group'] as Record<string, unknown> | undefined;
   const atomLinks = asArray<Record<string, unknown>>(entry.link as Record<string, unknown> | undefined);
   const atomImageNodes: Record<string, unknown>[] = [];
   for (const l of atomLinks) {
@@ -81,23 +83,54 @@ export function normalizeRawEntry(
     }
   }
 
+  // Video extraction: yt:videoId, media:content/media:group, enclosures, link, or embedded content HTML
+  let videoUrl: string | undefined;
+
+  const ytVideoId = extractNodeText(entry['yt:videoId']).trim();
+  if (/^[a-zA-Z0-9_-]{11}$/.test(ytVideoId)) {
+    videoUrl = `https://www.youtube-nocookie.com/embed/${ytVideoId}`;
+  }
+
+  if (!videoUrl) {
+    const videoNodes = [
+      ...asArray<Record<string, unknown>>(entry.enclosure as Record<string, unknown> | undefined),
+      ...asArray<Record<string, unknown>>(entry['media:content'] as Record<string, unknown> | undefined),
+      ...(mediaGroup
+        ? asArray<Record<string, unknown>>(mediaGroup['media:content'] as Record<string, unknown> | undefined)
+        : []),
+    ];
+    for (const node of videoNodes) {
+      const type = String(node?.['@_type'] ?? '').toLowerCase();
+      const medium = String(node?.['@_medium'] ?? '').toLowerCase();
+      const url = String(node?.['@_url'] ?? node?.url ?? '').trim();
+      if (!url) continue;
+      if (
+        type.startsWith('video/') ||
+        medium === 'video' ||
+        /\.(mp4|webm|m3u8|m4v)(\?|$)/i.test(url) ||
+        /youtube(?:-nocookie)?\.com|youtu\.be|vimeo\.com/i.test(url)
+      ) {
+        videoUrl = normalizeVideoEmbedUrl(url);
+        break;
+      }
+    }
+  }
+
+  if (!videoUrl) {
+    videoUrl = extractVideoUrl(link, content, summary, fullText);
+  }
+
   const contentImages = extractImages(content, summary);
-  const combinedImages = Array.from(new Set([...mediaImages, ...contentImages])).slice(0, 6);
+  const ytFallbackThumb = getYouTubeThumbnailUrl(videoUrl || link);
+  const combinedImages = Array.from(
+    new Set([
+      ...mediaImages,
+      ...contentImages,
+      ...(ytFallbackThumb ? [ytFallbackThumb] : []),
+    ]),
+  ).slice(0, 6);
   const imageUrl = combinedImages[0] || undefined;
   const images = combinedImages.length > 1 ? combinedImages : undefined;
-
-  // Video extraction (enclosure, media:content, or embedded video in content/description)
-  const enclosure = entry.enclosure as Record<string, unknown> | undefined;
-  const enclosureType = String(enclosure?.['@_type'] ?? '');
-  const enclosureUrl = String(enclosure?.['@_url'] ?? '');
-  const isEnclosureVideo = enclosureType.startsWith('video/') ? enclosureUrl : undefined;
-
-  const mediaContent = entry['media:content'] as Record<string, unknown> | undefined;
-  const mediaMedium = String(mediaContent?.['@_medium'] ?? '');
-  const mediaUrl = String(mediaContent?.['@_url'] ?? '');
-  const isMediaVideo = mediaMedium === 'video' ? mediaUrl : undefined;
-
-  const videoUrl = isEnclosureVideo || isMediaVideo || extractVideoUrl(fullText, content, summary);
 
   return {
     id: extractNodeText(entry.id ?? entry.guid) || link,

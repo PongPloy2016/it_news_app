@@ -55,7 +55,7 @@ export function HomeCustomizerModal({ vm }: HomeCustomizerModalProps) {
       key: 'hybrid',
       icon: 'view-dashboard-outline',
       title: isEn ? 'Editorial' : 'ผสมผสาน',
-      desc: isEn ? '1 Lead + Fast List' : '1 ข่าวใหญ่ + รายการอ่านไว',
+      desc: isEn ? '1 Full Photo + 2-Col Photos' : '1 ภาพใหญ่เต็มใบ + กริดรูปคู่',
     },
     {
       key: 'grid',
@@ -67,12 +67,12 @@ export function HomeCustomizerModal({ vm }: HomeCustomizerModalProps) {
       key: 'compact',
       icon: 'format-list-bulleted',
       title: isEn ? 'Compact' : 'กระชับ',
-      desc: isEn ? 'Dense News Portal' : 'เน้นหัวข้อ อ่านได้เยอะ',
+      desc: isEn ? '4:3 Photos • Fast Scan' : 'รูปแนวนอน 4:3 อ่านได้เยอะ',
     },
   ];
 
   const widgetOptions: {
-    key: 'showTicker' | 'showHero' | 'showQuickNav';
+    key: 'showTicker' | 'showHero' | 'showVideos' | 'showQuickNav';
     icon: keyof typeof MaterialCommunityIcons.glyphMap;
     accent: string;
     title: string;
@@ -97,13 +97,22 @@ export function HomeCustomizerModal({ vm }: HomeCustomizerModalProps) {
         : 'การ์ดภาพใหญ่เรื่องเด่น และอันดับข่าวฮิต',
     },
     {
+      key: 'showVideos',
+      icon: 'play-circle',
+      accent: '#EF4444',
+      title: isEn ? 'Video News Showcase' : 'วิดีโอข่าวแนะนำ (Video News)',
+      subtitle: isEn
+        ? 'Watch news clips directly from the Home screen'
+        : 'รวมข่าวที่มีคลิปวิดีโอ กดเล่นได้ทันทีบนหน้าแรก',
+    },
+    {
       key: 'showQuickNav',
       icon: 'compass-outline',
       accent: colors.primary,
       title: isEn ? 'Quick Topic Jump Bar' : 'แถบทางลัดข้ามหมวดหมู่',
       subtitle: isEn
         ? 'One-tap jump pills to each category section'
-        : 'ปุ่มลัดเลื่อนไปยังหมวดหมู่ต่างๆ ทันที',
+        : 'การ์ดภาพทางลัดเลื่อนไปยังหมวดหมู่ต่างๆ ทันที',
     },
   ];
 

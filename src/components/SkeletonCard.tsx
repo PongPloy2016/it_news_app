@@ -439,12 +439,15 @@ export const CustomListSkeleton = BookmarkListSkeleton;
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const GRID_GAP = 10;
 const CARD_WIDTH = (SCREEN_WIDTH - 32 - GRID_GAP) / 2;
+const STORY_CARD_WIDTH = Math.min(224, Math.max(182, Math.round(SCREEN_WIDTH * 0.56)));
 
 /**
- * Editorial Homepage Skeleton that precisely mirrors:
+ * Image-First Editorial Homepage Skeleton that precisely mirrors:
  * 1. Flash Dispatch Ticker (ข่าวด่วนหมุนเวียน)
- * 2. Hero Showcase Slider + Trending Highlights ("ประเด็นร้อนน่าสนใจ")
- * 3. Category Section Block (Header + 2x2 Grid)
+ * 2. Hero Showcase Slider (286px) + Trending Portrait Stories (248px)
+ * 3. Photo-Forward Highlights Mosaic ("ประเด็นร้อนน่าสนใจ" 2x2 photo grid)
+ * 4. Visual Topic Quick-Nav Tiles (114x76)
+ * 5. Category Section Block (Hybrid: 222px full-bleed lead + 2-col 128px photo cards)
  */
 export function HomeEditorialSkeleton() {
   const { colors, isDark, scale } = useNews();
@@ -486,33 +489,50 @@ export function HomeEditorialSkeleton() {
           },
         ]}
       >
-        <View style={styles.flashPillBadge}>
-          <MaterialCommunityIcons name="flash" size={12 * scale} color="#FFFFFF" style={{ marginRight: 2 }} />
-          <Text style={[styles.flashPillText, { fontSize: 10 * scale }]}>FLASH</Text>
+        <View style={styles.flashTopRowSkeleton}>
+          <View style={styles.flashTopLeftSkeleton}>
+            <View style={styles.flashPillBadge}>
+              <MaterialCommunityIcons name="lightning-bolt" size={11 * scale} color="#FFFFFF" style={{ marginRight: 2 }} />
+              <Text style={[styles.flashPillText, { fontSize: 9.5 * scale }]}>ด่วน</Text>
+            </View>
+            <Animated.View
+              style={[
+                styles.flashSourceTag,
+                { backgroundColor: skeletonColor, opacity: pulseAnim },
+              ]}
+            />
+          </View>
+          <View style={styles.flashControls}>
+            <MaterialCommunityIcons name="chevron-left" size={15 * scale} color={colors.muted} />
+            <MaterialCommunityIcons name="chevron-right" size={15 * scale} color={colors.muted} />
+          </View>
         </View>
 
-        <View style={styles.flashContentSkeleton}>
+        <View style={styles.flashBodyRowSkeleton}>
           <Animated.View
             style={[
-              styles.flashSourceTag,
+              styles.flashThumbSkeleton,
               { backgroundColor: skeletonColor, opacity: pulseAnim },
             ]}
           />
-          <Animated.View
-            style={[
-              styles.flashHeadline,
-              { backgroundColor: skeletonColor, opacity: pulseAnim },
-            ]}
-          />
-        </View>
-
-        <View style={styles.flashControls}>
-          <MaterialCommunityIcons name="chevron-left" size={16 * scale} color={colors.muted} />
-          <MaterialCommunityIcons name="chevron-right" size={16 * scale} color={colors.muted} />
+          <View style={styles.flashContentSkeleton}>
+            <Animated.View
+              style={[
+                styles.flashHeadline,
+                { backgroundColor: skeletonColor, opacity: pulseAnim, width: '94%' },
+              ]}
+            />
+            <Animated.View
+              style={[
+                styles.flashHeadlineShort,
+                { backgroundColor: skeletonColor, opacity: pulseAnim, width: '68%' },
+              ]}
+            />
+          </View>
         </View>
       </View>
 
-      {/* 2. Hero Showcase Slider Skeleton */}
+      {/* 2. Tall Image-First Hero Showcase Slider Skeleton (286px) */}
       <View style={styles.heroWrapper}>
         <View
           style={[
@@ -525,7 +545,6 @@ export function HomeEditorialSkeleton() {
           ]}
         >
           <ShimmerOverlay isDark={isDark} />
-          {/* Subtle background placeholder */}
           <Animated.View
             style={[
               StyleSheet.absoluteFill,
@@ -533,19 +552,28 @@ export function HomeEditorialSkeleton() {
             ]}
           />
 
+          {/* Top-left source badge & top-right bookmark placeholders */}
+          <View style={styles.heroTopRowSkeleton}>
+            <Animated.View
+              style={[
+                styles.heroSourcePillSkeleton,
+                { backgroundColor: skeletonColor, opacity: pulseAnim },
+              ]}
+            />
+            <View style={[styles.heroCircleBtnSkeleton, { backgroundColor: skeletonColor }]} />
+          </View>
+
           {/* Floating content overlay at bottom */}
           <View style={styles.heroContentWrap}>
-            {/* Kicker Pill */}
             <Animated.View
               style={[
                 styles.heroKickerPill,
-                { backgroundColor: '#EF4444', opacity: 0.8 },
+                { backgroundColor: '#EF4444', opacity: 0.78 },
               ]}
             >
-              <View style={{ width: 110, height: 8, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.7)' }} />
+              <View style={{ width: 92, height: 8, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.75)' }} />
             </Animated.View>
 
-            {/* Title Line 1 & Line 2 */}
             <Animated.View
               style={[
                 styles.heroTitleLine1,
@@ -559,27 +587,26 @@ export function HomeEditorialSkeleton() {
               ]}
             />
 
-            {/* Meta Row: Clock + Time + Dot + Reading Time */}
             <View style={styles.heroMetaRow}>
               <MaterialCommunityIcons name="clock-outline" size={13 * scale} color={colors.muted} />
               <Animated.View
                 style={[
                   styles.heroMetaLine,
-                  { backgroundColor: skeletonColor, opacity: pulseAnim, width: 55, marginLeft: 5, marginRight: 8 },
+                  { backgroundColor: skeletonColor, opacity: pulseAnim, width: 58, marginLeft: 5, marginRight: 8 },
                 ]}
               />
               <Text style={{ color: colors.muted, marginHorizontal: 2 }}>•</Text>
               <Animated.View
                 style={[
                   styles.heroMetaLine,
-                  { backgroundColor: skeletonColor, opacity: pulseAnim, width: 50, marginLeft: 6 },
+                  { backgroundColor: skeletonColor, opacity: pulseAnim, width: 52, marginLeft: 6 },
                 ]}
               />
             </View>
           </View>
         </View>
 
-        {/* Dash Indicators Row (5 dashes: 1 active, 4 inactive) */}
+        {/* Dash Indicators Row */}
         <View style={styles.heroDashesRow}>
           <View style={[styles.heroDash, styles.heroDashActive, { backgroundColor: colors.primary }]} />
           <View style={[styles.heroDash, styles.heroDashInactive, { backgroundColor: isDark ? 'rgba(255,255,255,0.2)' : '#CBD5E1' }]} />
@@ -589,95 +616,84 @@ export function HomeEditorialSkeleton() {
         </View>
       </View>
 
-      {/* 3. Trending Highlights Section ("ประเด็นร้อนน่าสนใจ") Skeleton */}
+      {/* 3. Trending Portrait Photo Story Shelf Skeleton (248px tall vertical cards) */}
+      <View style={styles.trendingShelfWrap}>
+        <View style={styles.highlightsHeader}>
+          <MaterialCommunityIcons name="fire" size={16 * scale} color="#F97316" style={{ marginRight: 6 }} />
+          <Text style={[styles.highlightsHeading, { color: colors.text, fontSize: 14 * scale }]}>
+            กำลังมาแรง
+          </Text>
+        </View>
+
+        <View style={styles.trendingStoriesRow}>
+          {[0, 1].map((idx) => (
+            <View
+              key={`trend-story-skel-${idx}`}
+              style={[
+                styles.trendingStoryCardSkeleton,
+                {
+                  width: STORY_CARD_WIDTH,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <ShimmerOverlay width={STORY_CARD_WIDTH} isDark={isDark} />
+              <Animated.View
+                style={[
+                  StyleSheet.absoluteFill,
+                  { backgroundColor: skeletonSubtle, opacity: pulseAnim },
+                ]}
+              />
+              <View style={styles.trendingStoryTopRow}>
+                <Animated.View
+                  style={[
+                    styles.trendingRankPillSkeleton,
+                    { backgroundColor: skeletonColor, opacity: pulseAnim },
+                  ]}
+                />
+                <View style={[styles.trendingMiniCircleSkeleton, { backgroundColor: skeletonColor }]} />
+              </View>
+              <View style={styles.trendingStoryBottom}>
+                <Animated.View
+                  style={[
+                    styles.trendingTitleLine1,
+                    { backgroundColor: skeletonColor, opacity: pulseAnim },
+                  ]}
+                />
+                <Animated.View
+                  style={[
+                    styles.trendingTitleLine2,
+                    { backgroundColor: skeletonColor, opacity: pulseAnim },
+                  ]}
+                />
+                <Animated.View
+                  style={[
+                    styles.trendingMetaLine,
+                    { backgroundColor: skeletonColor, opacity: pulseAnim },
+                  ]}
+                />
+              </View>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      {/* 4. Photo-Forward Highlights Mosaic ("ประเด็นร้อนน่าสนใจ" 2x2 Photo Grid) */}
       <View style={styles.highlightsWrap}>
         <View style={styles.highlightsHeader}>
           <MaterialCommunityIcons name="trending-up" size={16 * scale} color={colors.primary} style={{ marginRight: 6 }} />
-          <Text style={[styles.highlightsHeading, { color: colors.text, fontSize: 13.5 * scale }]}>
+          <Text style={[styles.highlightsHeading, { color: colors.text, fontSize: 14 * scale }]}>
             ประเด็นร้อนน่าสนใจ
           </Text>
         </View>
 
-        {/* 6 Highlight Cards (Matches loaded UI 6 articles 1:1) */}
-        {[0, 1, 2, 3, 4, 5].map((idx) => (
-          <View
-            key={`hl-skel-${idx}`}
-            style={[
-              styles.highlightCardSkeleton,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                overflow: 'hidden',
-              },
-            ]}
-          >
-            <ShimmerOverlay isDark={isDark} />
-            {/* Left square thumbnail */}
-            <Animated.View
-              style={[
-                styles.highlightThumbSkeleton,
-                { backgroundColor: skeletonColor, opacity: pulseAnim },
-              ]}
-            />
-
-            {/* Right text body */}
-            <View style={styles.highlightBodySkeleton}>
-              <Animated.View
-                style={[
-                  styles.highlightTagSkeleton,
-                  { backgroundColor: colors.primary, opacity: 0.4 },
-                ]}
-              />
-              <Animated.View
-                style={[
-                  styles.highlightTitle1,
-                  { backgroundColor: skeletonColor, opacity: pulseAnim },
-                ]}
-              />
-              <Animated.View
-                style={[
-                  styles.highlightTitle2,
-                  { backgroundColor: skeletonColor, opacity: pulseAnim },
-                ]}
-              />
-              <Animated.View
-                style={[
-                  styles.highlightTimeSkeleton,
-                  { backgroundColor: skeletonColor, opacity: pulseAnim },
-                ]}
-              />
-            </View>
-          </View>
-        ))}
-      </View>
-
-      {/* 4. Category Section Block Skeleton (Header + 2x2 Cards Grid) */}
-      <View style={styles.catSectionWrap}>
-        <View style={[styles.catHeaderBar, { borderLeftColor: '#2F6FED' }]}>
-          <View style={styles.catHeaderLeft}>
-            <View style={[styles.catBadge, { backgroundColor: '#2F6FED' }]}>
-              <MaterialCommunityIcons name="laptop" size={11 * scale} color="#FFFFFF" style={{ marginRight: 3 }} />
-              <Text style={[styles.catBadgeText, { fontSize: 9.5 * scale }]}>TECH & BUSINESS</Text>
-            </View>
-            <Text numberOfLines={1} style={[styles.catTitleText, { color: colors.text, fontSize: 14 * scale }]}>
-              เทคโนโลยีและธุรกิจดิจิทัล
-            </Text>
-          </View>
-          <View style={styles.catViewAllWrap}>
-            <Text style={[styles.catViewAllText, { color: '#2F6FED', fontSize: 11.5 * scale }]}>
-              ดูทั้งหมด
-            </Text>
-            <MaterialCommunityIcons name="chevron-right" size={15 * scale} color="#2F6FED" />
-          </View>
-        </View>
-
-        {/* 2x2 Grid of Cards */}
         <View style={styles.catGrid}>
           {[0, 1].map((rowIdx) => (
-            <View key={`grid-row-${rowIdx}`} style={styles.catGridRow}>
+            <View key={`hl-grid-row-${rowIdx}`} style={styles.catGridRow}>
               {[0, 1].map((colIdx) => (
                 <View
-                  key={`grid-card-${rowIdx}-${colIdx}`}
+                  key={`hl-grid-card-${rowIdx}-${colIdx}`}
                   style={[
                     styles.catCard,
                     {
@@ -687,12 +703,15 @@ export function HomeEditorialSkeleton() {
                     },
                   ]}
                 >
-                  <Animated.View
-                    style={[
-                      styles.catCardImg,
-                      { backgroundColor: skeletonColor, opacity: pulseAnim },
-                    ]}
-                  />
+                  <View style={[styles.highlightPhotoMediaSkeleton, { backgroundColor: skeletonSubtle }]}>
+                    <ShimmerOverlay width={CARD_WIDTH} isDark={isDark} />
+                    <Animated.View
+                      style={[
+                        StyleSheet.absoluteFill,
+                        { backgroundColor: skeletonColor, opacity: pulseAnim },
+                      ]}
+                    />
+                  </View>
                   <View style={styles.catCardBody}>
                     <Animated.View
                       style={[
@@ -706,18 +725,160 @@ export function HomeEditorialSkeleton() {
                         { backgroundColor: skeletonColor, opacity: pulseAnim },
                       ]}
                     />
-                    <View style={styles.catCardMetaRow}>
-                      <Animated.View
-                        style={[
-                          styles.catCardTime,
-                          { backgroundColor: skeletonColor, opacity: pulseAnim },
-                        ]}
-                      />
-                      <MaterialCommunityIcons name="bookmark-outline" size={15} color={colors.muted} />
-                    </View>
+                    <Animated.View
+                      style={[
+                        styles.catCardTime,
+                        { backgroundColor: skeletonColor, opacity: pulseAnim },
+                      ]}
+                    />
                   </View>
                 </View>
               ))}
+            </View>
+          ))}
+        </View>
+      </View>
+
+      {/* 5. Visual Topic Quick-Nav Photo Tiles Strip (114x76) */}
+      <View style={styles.quickNavTilesRow}>
+        {[0, 1, 2, 3].map((idx) => (
+          <View
+            key={`qnav-tile-skel-${idx}`}
+            style={[
+              styles.quickNavTileSkeleton,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <ShimmerOverlay width={114} isDark={isDark} />
+            <Animated.View
+              style={[
+                StyleSheet.absoluteFill,
+                { backgroundColor: skeletonSubtle, opacity: pulseAnim },
+              ]}
+            />
+            <Animated.View
+              style={[
+                styles.quickNavLabelSkeleton,
+                { backgroundColor: skeletonColor, opacity: pulseAnim },
+              ]}
+            />
+          </View>
+        ))}
+      </View>
+
+      {/* 6. Category Section Block Skeleton (Hybrid: 222px Full-Bleed Lead + 2-Col 128px Photo Cards) */}
+      <View style={styles.catSectionWrap}>
+        <View style={styles.catHeaderBar}>
+          <View style={styles.catHeaderLeft}>
+            <View style={[styles.catIconSquareSkeleton, { backgroundColor: 'rgba(47, 111, 237, 0.16)' }]}>
+              <MaterialCommunityIcons name="laptop" size={15 * scale} color="#2F6FED" />
+            </View>
+            <Text numberOfLines={1} style={[styles.catTitleText, { color: colors.text, fontSize: 14.5 * scale }]}>
+              เทคโนโลยีและธุรกิจดิจิทัล
+            </Text>
+          </View>
+          <View style={[styles.catViewAllPillSkeleton, { backgroundColor: 'rgba(47, 111, 237, 0.10)' }]}>
+            <Text style={[styles.catViewAllText, { color: '#2F6FED', fontSize: 11 * scale }]}>
+              ดูทั้งหมด
+            </Text>
+            <MaterialCommunityIcons name="chevron-right" size={14 * scale} color="#2F6FED" />
+          </View>
+        </View>
+
+        {/* Full-Bleed Lead Cover Skeleton (222px) */}
+        <View
+          style={[
+            styles.catLeadCardSkeleton,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <ShimmerOverlay isDark={isDark} />
+          <Animated.View
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: skeletonSubtle, opacity: pulseAnim },
+            ]}
+          />
+          <View style={styles.heroTopRowSkeleton}>
+            <Animated.View
+              style={[
+                styles.catLeadSourcePillSkeleton,
+                { backgroundColor: '#2F6FED', opacity: 0.72 },
+              ]}
+            />
+            <View style={[styles.heroCircleBtnSkeleton, { backgroundColor: skeletonColor }]} />
+          </View>
+          <View style={styles.heroContentWrap}>
+            <Animated.View
+              style={[
+                styles.heroTitleLine1,
+                { backgroundColor: skeletonColor, opacity: pulseAnim },
+              ]}
+            />
+            <Animated.View
+              style={[
+                styles.heroTitleLine2,
+                { backgroundColor: skeletonColor, opacity: pulseAnim },
+              ]}
+            />
+            <Animated.View
+              style={[
+                styles.heroMetaLine,
+                { backgroundColor: skeletonColor, opacity: pulseAnim, width: 110 },
+              ]}
+            />
+          </View>
+        </View>
+
+        {/* Symmetrical 2-Column Visual Photo Cards Row (128px photo) */}
+        <View style={styles.catGridRow}>
+          {[0, 1].map((colIdx) => (
+            <View
+              key={`cat-hybrid-card-${colIdx}`}
+              style={[
+                styles.catCard,
+                {
+                  width: CARD_WIDTH,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <View style={[styles.catHybridCardImgWrap, { backgroundColor: skeletonSubtle }]}>
+                <ShimmerOverlay width={CARD_WIDTH} isDark={isDark} />
+                <Animated.View
+                  style={[
+                    StyleSheet.absoluteFill,
+                    { backgroundColor: skeletonColor, opacity: pulseAnim },
+                  ]}
+                />
+              </View>
+              <View style={styles.catCardBody}>
+                <Animated.View
+                  style={[
+                    styles.catCardLine1,
+                    { backgroundColor: skeletonColor, opacity: pulseAnim },
+                  ]}
+                />
+                <Animated.View
+                  style={[
+                    styles.catCardLine2,
+                    { backgroundColor: skeletonColor, opacity: pulseAnim },
+                  ]}
+                />
+                <Animated.View
+                  style={[
+                    styles.catCardTime,
+                    { backgroundColor: skeletonColor, opacity: pulseAnim },
+                  ]}
+                />
+              </View>
             </View>
           ))}
         </View>
@@ -871,72 +1032,107 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   flashTickerSkeleton: {
-    alignItems: 'center',
-    borderRadius: 10,
+    borderRadius: 16,
     borderWidth: 1,
-    flexDirection: 'row',
+    gap: 8,
     marginBottom: 14,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+  },
+  flashTopRowSkeleton: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  flashTopLeftSkeleton: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 7,
   },
   flashPillBadge: {
     alignItems: 'center',
     backgroundColor: '#EF4444',
-    borderRadius: 6,
+    borderRadius: 7,
     flexDirection: 'row',
-    marginRight: 8,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingHorizontal: 7.5,
+    paddingVertical: 3,
   },
   flashPillText: {
     color: '#FFFFFF',
     fontWeight: '800',
   },
-  flashContentSkeleton: {
-    alignItems: 'center',
-    flex: 1,
-    flexDirection: 'row',
-  },
   flashSourceTag: {
-    borderRadius: 4,
+    borderRadius: 6,
     height: 16,
-    marginRight: 8,
-    width: 70,
-  },
-  flashHeadline: {
-    borderRadius: 4,
-    flex: 1,
-    height: 14,
+    width: 72,
   },
   flashControls: {
     alignItems: 'center',
     flexDirection: 'row',
-    gap: 2,
-    marginLeft: 6,
+    gap: 4,
+  },
+  flashBodyRowSkeleton: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 10,
+  },
+  flashThumbSkeleton: {
+    borderRadius: 9,
+    height: 38,
+    width: 38,
+  },
+  flashContentSkeleton: {
+    flex: 1,
+    gap: 6,
+  },
+  flashHeadline: {
+    borderRadius: 4,
+    height: 12,
+  },
+  flashHeadlineShort: {
+    borderRadius: 4,
+    height: 12,
   },
 
   heroWrapper: {
-    marginBottom: 16,
+    marginBottom: 18,
     width: '100%',
   },
   heroCardSkeleton: {
-    borderRadius: 16,
+    borderRadius: 22,
     borderWidth: 1,
-    height: 220,
-    justifyContent: 'flex-end',
+    height: 286,
+    justifyContent: 'space-between',
     overflow: 'hidden',
-    padding: 14,
+    padding: 15,
     width: '100%',
+  },
+  heroTopRowSkeleton: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    width: '100%',
+  },
+  heroSourcePillSkeleton: {
+    borderRadius: 999,
+    height: 24,
+    width: 96,
+  },
+  heroCircleBtnSkeleton: {
+    borderRadius: 16,
+    height: 32,
+    opacity: 0.45,
+    width: 32,
   },
   heroContentWrap: {
     width: '100%',
   },
   heroKickerPill: {
     alignSelf: 'flex-start',
-    borderRadius: 6,
+    borderRadius: 999,
     marginBottom: 8,
-    paddingHorizontal: 6,
-    paddingVertical: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
   heroTitleLine1: {
     borderRadius: 4,
@@ -978,6 +1174,60 @@ const styles = StyleSheet.create({
     width: 8,
   },
 
+  // Trending Portrait Story Shelf Skeleton
+  trendingShelfWrap: {
+    marginBottom: 20,
+  },
+  trendingStoriesRow: {
+    flexDirection: 'row',
+    gap: 11,
+    overflow: 'hidden',
+  },
+  trendingStoryCardSkeleton: {
+    borderRadius: 20,
+    borderWidth: 1,
+    height: 248,
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+    padding: 12,
+  },
+  trendingStoryTopRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  trendingRankPillSkeleton: {
+    borderRadius: 999,
+    height: 20,
+    width: 74,
+  },
+  trendingMiniCircleSkeleton: {
+    borderRadius: 14,
+    height: 28,
+    opacity: 0.45,
+    width: 28,
+  },
+  trendingStoryBottom: {
+    gap: 6,
+  },
+  trendingTitleLine1: {
+    borderRadius: 4,
+    height: 13,
+    width: '94%',
+  },
+  trendingTitleLine2: {
+    borderRadius: 4,
+    height: 13,
+    width: '72%',
+  },
+  trendingMetaLine: {
+    borderRadius: 3,
+    height: 10,
+    marginTop: 2,
+    width: 84,
+  },
+
+  // Highlights 2x2 Photo Grid Skeleton
   highlightsWrap: {
     marginBottom: 18,
   },
@@ -987,88 +1237,88 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   highlightsHeading: {
-    fontWeight: '700',
+    fontWeight: '800',
   },
-  highlightCardSkeleton: {
-    alignItems: 'center',
-    borderRadius: 12,
-    borderWidth: 1,
-    flexDirection: 'row',
-    marginBottom: 8,
-    padding: 8,
-  },
-  highlightThumbSkeleton: {
-    borderRadius: 8,
-    height: 66,
-    width: 66,
-  },
-  highlightBodySkeleton: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingLeft: 10,
-  },
-  highlightTagSkeleton: {
-    borderRadius: 3,
-    height: 12,
-    marginBottom: 6,
-    width: 80,
-  },
-  highlightTitle1: {
-    borderRadius: 3,
-    height: 13,
-    marginBottom: 4,
-    width: '96%',
-  },
-  highlightTitle2: {
-    borderRadius: 3,
-    height: 13,
-    marginBottom: 6,
-    width: '75%',
-  },
-  highlightTimeSkeleton: {
-    borderRadius: 3,
-    height: 10,
-    width: 55,
+  highlightPhotoMediaSkeleton: {
+    height: 138,
+    overflow: 'hidden',
+    width: '100%',
   },
 
+  // Visual Topic Quick-Nav Photo Tiles Skeleton
+  quickNavTilesRow: {
+    flexDirection: 'row',
+    gap: 9,
+    marginBottom: 20,
+    overflow: 'hidden',
+  },
+  quickNavTileSkeleton: {
+    borderRadius: 14,
+    borderWidth: 1,
+    height: 76,
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
+    padding: 9,
+    width: 114,
+  },
+  quickNavLabelSkeleton: {
+    borderRadius: 4,
+    height: 11,
+    width: 66,
+  },
+
+  // Category Section Block Skeleton (Hybrid: Lead 222px + 2-Col 128px)
   catSectionWrap: {
-    marginBottom: 16,
+    marginBottom: 20,
   },
   catHeaderBar: {
     alignItems: 'center',
-    borderLeftWidth: 4,
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginBottom: 10,
-    paddingLeft: 8,
   },
   catHeaderLeft: {
     alignItems: 'center',
     flex: 1,
     flexDirection: 'row',
-    gap: 6,
+    gap: 8,
   },
-  catBadge: {
+  catIconSquareSkeleton: {
     alignItems: 'center',
-    borderRadius: 4,
-    flexDirection: 'row',
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-  },
-  catBadgeText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
+    borderRadius: 9,
+    height: 30,
+    justifyContent: 'center',
+    width: 30,
   },
   catTitleText: {
-    fontWeight: '700',
+    fontWeight: '800',
   },
-  catViewAllWrap: {
+  catViewAllPillSkeleton: {
     alignItems: 'center',
+    borderRadius: 999,
     flexDirection: 'row',
+    paddingLeft: 9,
+    paddingRight: 5,
+    paddingVertical: 4.5,
   },
   catViewAllText: {
-    fontWeight: '600',
+    fontWeight: '800',
     marginRight: 2,
+  },
+  catLeadCardSkeleton: {
+    borderRadius: 18,
+    borderWidth: 1,
+    height: 222,
+    justifyContent: 'space-between',
+    marginBottom: 10,
+    overflow: 'hidden',
+    padding: 13,
+    width: '100%',
+  },
+  catLeadSourcePillSkeleton: {
+    borderRadius: 999,
+    height: 22,
+    width: 82,
   },
   catGrid: {
     gap: 10,
@@ -1078,21 +1328,23 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   catCard: {
-    borderRadius: 14,
+    borderRadius: 15,
     borderWidth: 1,
     overflow: 'hidden',
   },
-  catCardImg: {
-    height: 105,
+  catHybridCardImgWrap: {
+    height: 128,
+    overflow: 'hidden',
     width: '100%',
   },
   catCardBody: {
-    padding: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
   },
   catCardLine1: {
     borderRadius: 3,
     height: 12,
-    marginBottom: 4,
+    marginBottom: 5,
     width: '95%',
   },
   catCardLine2: {
@@ -1101,14 +1353,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     width: '65%',
   },
-  catCardMetaRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
   catCardTime: {
     borderRadius: 3,
     height: 10,
-    width: 45,
+    width: 52,
   },
 });
