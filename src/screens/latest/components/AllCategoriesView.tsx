@@ -324,7 +324,7 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
   const renderSectionItem = useCallback(
     ({ item: group, index }: { item: (typeof visibleSections)[number]; index: number }) => {
       const groupArticles = categorySections[group.key] || [];
-      const shouldShowAd = index === 1 || index === 5;
+      const shouldShowAd = index === 0 || index === 2 || index === 5;
 
       return (
         <View

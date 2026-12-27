@@ -76,9 +76,13 @@ export async function initializeMobileAds(): Promise<void> {
 
   adsInitPromise = (async () => {
     try {
-      await mobileAds().setRequestConfiguration({
-        testDeviceIdentifiers: ['70229655BD49A6A1C7FD896931E8B71C', 'EMULATOR'],
-      });
+      try {
+        await mobileAds().setRequestConfiguration({
+          testDeviceIdentifiers: ['70229655BD49A6A1C7FD896931E8B71C', 'EMULATOR'],
+        });
+      } catch (configError) {
+        console.warn('[AdMob] Request configuration warning:', configError);
+      }
       const adapterStatuses = await mobileAds().initialize();
       isAdsInitialized = true;
       if (__DEV__) {

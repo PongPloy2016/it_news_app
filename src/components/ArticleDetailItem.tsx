@@ -19,7 +19,6 @@ import {
   View,
 } from 'react-native';
 import { EdgeInsets } from 'react-native-safe-area-context';
-import { AdBanner } from './AdBanner';
 import { AdCard } from './AdCard';
 import { AiReaderCard } from './AiReaderCard';
 import { AudioLangCode, AudioNewsPlayerBar, VoiceGender } from './AudioNewsPlayerBar';
@@ -1977,8 +1976,10 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
             </View>
           </View>
 
-          {/* Ad Banner inside content (deferred until transition finishes) */}
-          {isActive && isHeavyReady && <AdBanner style={styles.detailAdBanner} />}
+          {/* Tall Ad Card inside content (deferred until transition finishes) */}
+          {isActive && isHeavyReady && (
+            <AdCard title="ผู้สนับสนุน" maxHeight={600} style={styles.detailAdBanner} />
+          )}
 
           {/* Open Original Source Link Button */}
           <Pressable

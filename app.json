@@ -64,5 +64,9 @@
         }
       ]
     ]
+  },
+  "react-native-google-mobile-ads": {
+    "android_app_id": "ca-app-pub-4252101594093237~5088377311",
+    "ios_app_id": "ca-app-pub-3940256099942544~1458695864"
   }
 }
