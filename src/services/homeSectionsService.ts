@@ -10,6 +10,7 @@ import {
   extractYouTubeId,
   getYouTubeThumbnailUrl,
   sanitizeImageUrl,
+  sanitizeVideoUrl,
 } from '../utils/content';
 
 const isVideoFeedSource = (url: string, key: string): boolean =>
@@ -61,17 +62,19 @@ export class HomeSectionsService {
             (cachedBefore || []).filter((a) => a.imageUrl).map((a) => [a.id, a.imageUrl]),
           );
           const knownVideos = new Map(
-            (cachedBefore || []).filter((a) => a.videoUrl).map((a) => [a.id, a.videoUrl]),
+            (cachedBefore || [])
+              .map((a) => [a.id, sanitizeVideoUrl(a.videoUrl)] as const)
+              .filter((pair): pair is [string, string] => Boolean(pair[1])),
           );
           const sorted = await imageService.applyCachedMetadata(
             dedupeAndSortArticles(merged).map((a) => {
-              const videoUrl = a.videoUrl ?? knownVideos.get(a.id);
+              const videoUrl = sanitizeVideoUrl(a.videoUrl) ?? knownVideos.get(a.id);
               const imageUrl =
                 a.imageUrl ?? knownImages.get(a.id) ?? getYouTubeThumbnailUrl(videoUrl);
               return {
                 ...a,
                 ...(imageUrl ? { imageUrl } : {}),
-                ...(videoUrl ? { videoUrl } : {}),
+                videoUrl,
               };
             }),
           );
@@ -98,17 +101,19 @@ export class HomeSectionsService {
             (cachedBefore || []).filter((a) => a.imageUrl).map((a) => [a.id, a.imageUrl]),
           );
           const knownVideos = new Map(
-            (cachedBefore || []).filter((a) => a.videoUrl).map((a) => [a.id, a.videoUrl]),
+            (cachedBefore || [])
+              .map((a) => [a.id, sanitizeVideoUrl(a.videoUrl)] as const)
+              .filter((pair): pair is [string, string] => Boolean(pair[1])),
           );
           const preserved = await imageService.applyCachedMetadata(
             fetched.map((a) => {
-              const videoUrl = a.videoUrl ?? knownVideos.get(a.id);
+              const videoUrl = sanitizeVideoUrl(a.videoUrl) ?? knownVideos.get(a.id);
               const imageUrl =
                 a.imageUrl ?? knownImages.get(a.id) ?? getYouTubeThumbnailUrl(videoUrl);
               return {
                 ...a,
                 ...(imageUrl ? { imageUrl } : {}),
-                ...(videoUrl ? { videoUrl } : {}),
+                videoUrl,
               };
             }),
           );
@@ -122,7 +127,10 @@ export class HomeSectionsService {
     try {
       const offlineCached = await articleRepository.getCachedFeedArticles(group.key);
       if (offlineCached && offlineCached.length > 0) {
-        return offlineCached;
+        return offlineCached.map((a) => ({
+          ...a,
+          videoUrl: sanitizeVideoUrl(a.videoUrl),
+        }));
       }
     } catch {}
 
@@ -188,7 +196,15 @@ export class HomeSectionsService {
   }
 
   async getCachedCategorySections(): Promise<Record<string, NewsArticle[]>> {
-    return articleRepository.getCachedCategoryArticles();
+    const rawMap = await articleRepository.getCachedCategoryArticles();
+    const cleaned: Record<string, NewsArticle[]> = {};
+    for (const [key, list] of Object.entries(rawMap)) {
+      cleaned[key] = (list || []).map((a) => ({
+        ...a,
+        videoUrl: sanitizeVideoUrl(a.videoUrl),
+      }));
+    }
+    return cleaned;
   }
 
   /**
@@ -404,53 +420,73 @@ export class HomeSectionsService {
 
   /**
    * Collect articles that contain real playable videos across all visible categories,
-   * deduplicated by YouTube ID / normalized video URL and sorted newest first.
+   * merged with live official YouTube news feeds, strictly validated & deduplicated.
    */
   getVideoArticles(
     categoryMap: Record<string, NewsArticle[]>,
     groups: FeedGroup[],
     allowedKeys?: Set<string>,
-    limit: number = 12,
+    limit: number = 16,
     language: 'th' | 'en' = 'th',
+    liveVideos: HomeVideoEntry[] = [],
   ): HomeVideoEntry[] {
     let categories = Object.keys(categoryMap);
     if (allowedKeys && allowedKeys.size > 0) {
       categories = categories.filter((k) => allowedKeys.has(k));
     }
-    if (categories.length === 0) return [];
 
     const groupMap = new Map(groups.map((g) => [g.key, g]));
     const seenVideoKeys = new Set<string>();
     const seenArticleIds = new Set<string>();
     const collected: HomeVideoEntry[] = [];
 
+    const pushIfValid = (entry: HomeVideoEntry) => {
+      if (!entry?.article?.id || seenArticleIds.has(entry.article.id)) return;
+      const resolvedVideoUrl =
+        sanitizeVideoUrl(entry.article.videoUrl) ||
+        sanitizeVideoUrl(
+          extractVideoUrl(entry.article.link, entry.article.content, entry.article.description),
+        );
+      if (!resolvedVideoUrl) return;
+
+      const ytId = extractYouTubeId(resolvedVideoUrl);
+      const dedupKey = ytId ? `yt:${ytId}` : resolvedVideoUrl.trim().toLowerCase();
+      if (seenVideoKeys.has(dedupKey)) return;
+
+      seenVideoKeys.add(dedupKey);
+      seenArticleIds.add(entry.article.id);
+
+      const resolvedImageUrl =
+        sanitizeImageUrl(entry.article.imageUrl) || getYouTubeThumbnailUrl(resolvedVideoUrl);
+
+      collected.push({
+        ...entry,
+        article: {
+          ...entry.article,
+          videoUrl: resolvedVideoUrl,
+          ...(resolvedImageUrl ? { imageUrl: resolvedImageUrl } : {}),
+        },
+      });
+    };
+
+    // 1. Prioritize real official YouTube news videos (filtered by allowedKeys when set)
+    for (const liveEntry of liveVideos) {
+      if (allowedKeys && allowedKeys.size > 0 && !allowedKeys.has(liveEntry.categoryKey)) {
+        continue;
+      }
+      pushIfValid(liveEntry);
+    }
+
+    // 2. Also include any verified real playable videos embedded inside RSS articles
     for (const catKey of categories) {
       const list = categoryMap[catKey] || [];
       const group = groupMap.get(catKey);
       const visual = getCategoryVisual(catKey, group?.label, group?.color, language);
 
       for (const item of list) {
-        if (!item || !item.id || seenArticleIds.has(item.id)) continue;
-        const resolvedVideoUrl =
-          item.videoUrl || extractVideoUrl(item.link, item.content, item.description);
-        if (!resolvedVideoUrl) continue;
-
-        const ytId = extractYouTubeId(resolvedVideoUrl);
-        const dedupKey = ytId ? `yt:${ytId}` : resolvedVideoUrl.trim().toLowerCase();
-        if (seenVideoKeys.has(dedupKey)) continue;
-
-        seenVideoKeys.add(dedupKey);
-        seenArticleIds.add(item.id);
-
-        const resolvedImageUrl =
-          sanitizeImageUrl(item.imageUrl) || getYouTubeThumbnailUrl(resolvedVideoUrl);
-
-        collected.push({
-          article: {
-            ...item,
-            videoUrl: resolvedVideoUrl,
-            ...(resolvedImageUrl ? { imageUrl: resolvedImageUrl } : {}),
-          },
+        if (!item || !item.id) continue;
+        pushIfValid({
+          article: item,
           categoryKey: catKey,
           categoryLabel: visual.shortLabel || group?.label || catKey,
           categoryColor: group?.color || visual.color,
@@ -458,6 +494,7 @@ export class HomeSectionsService {
       }
     }
 
+    // Preserve balanced channel diversity for live videos while keeping newest at the front
     collected.sort((a, b) => {
       const aHasImg = sanitizeImageUrl(a.article.imageUrl) ? 1 : 0;
       const bHasImg = sanitizeImageUrl(b.article.imageUrl) ? 1 : 0;

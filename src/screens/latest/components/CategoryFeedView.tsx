@@ -19,16 +19,13 @@ import { ScreenState } from '../../../components/ScreenState';
 import { SkeletonFeed } from '../../../components/SkeletonCard';
 import { CustomRefreshHeader } from '../../../components/CustomRefreshIndicator';
 import { TopProgressBar, HomeLoadingProgressCard } from '../../../components/LoadingProgressBar';
-import { formatRelative } from '../../../utils/content';
+import { formatRelative, sanitizeVideoUrl } from '../../../utils/content';
+import { NewsArticle } from '../../../types';
 import { withAlpha } from '../constants';
 import { LatestViewModel } from '../types';
 import { FlashDispatchTicker } from '../../../components/home/FlashDispatchTicker';
 import { HeroShowcase } from '../../../components/home/HeroShowcase';
 import { CategoryHeadingFollowBar } from '../../../components/home/CategoryHeadingFollowBar';
-import {
-  ActiveVideoModalItem,
-  HomeVideoPlayerModal,
-} from '../../../components/home/HomeVideoPlayerModal';
 import { VideoNewsShowcase } from '../../../components/home/VideoNewsShowcase';
 import { getCategoryShortLabel } from '../../../config/categoryVisuals';
 import { CategoryTabBar } from './CategoryTabBar';
@@ -77,6 +74,7 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
     sourceSections,
     handleRefreshAll,
     handlePressArticle,
+    handleOpenVideoPlayer,
     handleSourceSelect,
     handleLayoutToggle,
     handleEndReached,
@@ -87,22 +85,35 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
 
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [showReadyPill, setShowReadyPill] = useState(false);
-  const [activeVideoItem, setActiveVideoItem] = useState<ActiveVideoModalItem | null>(null);
   const wasBusyRef = useRef(false);
   const groupColor = activeGroup?.color ?? colors.primary;
   const isEn = resolvedLanguage === 'en';
 
   const handlePlayVideo = useCallback(
     (
-      article: ActiveVideoModalItem['article'],
+      article: NewsArticle,
       categoryKey?: string,
       categoryLabel?: string,
       categoryColor?: string,
     ) => {
-      if (!article.videoUrl) return;
-      setActiveVideoItem({ article, categoryKey, categoryLabel, categoryColor });
+      const cleanVideo = sanitizeVideoUrl(article.videoUrl || article.link);
+      if (!cleanVideo) return;
+      const existingIdx = categoryVideoArticles.findIndex(
+        (v) => v.article.id === article.id || v.article.videoUrl === cleanVideo,
+      );
+      if (existingIdx >= 0) {
+        handleOpenVideoPlayer(categoryVideoArticles, existingIdx);
+        return;
+      }
+      const tappedEntry = {
+        article: { ...article, videoUrl: cleanVideo },
+        categoryKey: categoryKey || activeGroup?.key || 'thai-news',
+        categoryLabel: categoryLabel || activeGroup?.label || 'วิดีโอข่าว',
+        categoryColor: categoryColor || groupColor,
+      };
+      handleOpenVideoPlayer([tappedEntry, ...categoryVideoArticles], 0);
     },
-    [],
+    [categoryVideoArticles, handleOpenVideoPlayer, activeGroup?.key, activeGroup?.label, groupColor],
   );
 
   useEffect(() => {
@@ -260,7 +271,8 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
                 {categoryVideoArticles.length > 0 && (
                   <VideoNewsShowcase
                     videos={categoryVideoArticles}
-                    onPlayVideo={setActiveVideoItem}
+                    onPlayVideo={(_, idx) => handleOpenVideoPlayer(categoryVideoArticles, idx)}
+                    onViewAllVideos={() => handleOpenVideoPlayer(categoryVideoArticles, 0)}
                     onPressArticle={handlePressArticle}
                   />
                 )}
@@ -505,14 +517,6 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
           styles.bottomAdBanner,
           { backgroundColor: colors.surface, borderTopColor: colors.border },
         ]}
-      />
-
-      <HomeVideoPlayerModal
-        item={activeVideoItem}
-        onClose={() => setActiveVideoItem(null)}
-        onOpenArticle={(article, categoryKey, categoryLabel) =>
-          handlePressArticle(article, undefined, categoryKey, categoryLabel)
-        }
       />
     </View>
   );

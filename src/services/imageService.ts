@@ -7,6 +7,7 @@ import {
   extractArticleMetadataVideoUrl,
   extractOgImage,
   sanitizeImageUrl,
+  sanitizeVideoUrl,
 } from '../utils/content';
 
 interface CachedImageMeta {
@@ -38,13 +39,25 @@ async function ensureImageCacheLoaded(): Promise<void> {
       if (raw) {
         const parsed = JSON.parse(raw) as Record<string, CachedImageMeta>;
         const now = Date.now();
+        let didPurgeInvalidVideo = false;
         for (const [k, v] of Object.entries(parsed)) {
           if (v && typeof v === 'object' && now - (v.updatedAt || 0) < IMAGE_CACHE_TTL_MS) {
-            imageMetaMemoryCache.set(k, v);
+            const cleanVideo = v.videoUrl ? sanitizeVideoUrl(v.videoUrl) : undefined;
+            if (v.videoUrl && !cleanVideo) {
+              didPurgeInvalidVideo = true;
+            }
+            const sanitizedEntry: CachedImageMeta = {
+              ...v,
+              videoUrl: cleanVideo,
+            };
+            imageMetaMemoryCache.set(k, sanitizedEntry);
             if (v.resolvedUrl && k.includes('news.google.com')) {
               googleNewsResolvedCache.set(k, v.resolvedUrl);
             }
           }
+        }
+        if (didPurgeInvalidVideo) {
+          scheduleSaveImageCache();
         }
       }
     } catch {
@@ -295,12 +308,13 @@ export const imageService = {
    * into the shared metadata cache so Home and category lists surface it immediately.
    */
   recordArticleVideoUrl(link?: string, videoUrl?: string, articleId?: string): void {
-    if (!videoUrl) return;
+    const cleanVideoUrl = sanitizeVideoUrl(videoUrl);
+    if (!cleanVideoUrl) return;
     if (link) {
-      upsertImageMetaCache(link, { videoUrl });
+      upsertImageMetaCache(link, { videoUrl: cleanVideoUrl });
     }
     if (articleId && articleId !== link) {
-      upsertImageMetaCache(articleId, { videoUrl });
+      upsertImageMetaCache(articleId, { videoUrl: cleanVideoUrl });
     }
   },
 
@@ -312,17 +326,26 @@ export const imageService = {
     let changed = false;
     const result = articles.map((item) => {
       const cached = imageMetaMemoryCache.get(item.link) || imageMetaMemoryCache.get(item.id);
-      if (!cached) return item;
-      const nextImage = item.imageUrl || cached.imageUrl;
-      const nextVideo = item.videoUrl || cached.videoUrl;
-      const nextLink = cached.resolvedUrl && item.link.includes('news.google.com') ? cached.resolvedUrl : item.link;
-      if (nextImage !== item.imageUrl || nextVideo !== item.videoUrl || nextLink !== item.link) {
+      const safeItemVideo = sanitizeVideoUrl(item.videoUrl);
+      const safeCachedVideo = sanitizeVideoUrl(cached?.videoUrl);
+      const nextImage = item.imageUrl || cached?.imageUrl;
+      const nextVideo = safeItemVideo || safeCachedVideo;
+      const nextLink =
+        cached?.resolvedUrl && item.link.includes('news.google.com')
+          ? cached.resolvedUrl
+          : item.link;
+
+      if (
+        nextImage !== item.imageUrl ||
+        nextVideo !== item.videoUrl ||
+        nextLink !== item.link
+      ) {
         changed = true;
         return {
           ...item,
           link: nextLink,
           ...(nextImage ? { imageUrl: nextImage } : {}),
-          ...(nextVideo ? { videoUrl: nextVideo } : {}),
+          videoUrl: nextVideo,
         };
       }
       return item;

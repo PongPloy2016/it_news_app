@@ -30,7 +30,8 @@ const VIDEO_CARD_GAP = 11;
 
 interface Props {
   videos: HomeVideoEntry[];
-  onPlayVideo: (entry: HomeVideoEntry) => void;
+  onPlayVideo: (entry: HomeVideoEntry, index: number) => void;
+  onViewAllVideos?: () => void;
   onPressArticle: (
     article: NewsArticle,
     categoryArticles?: NewsArticle[],
@@ -42,6 +43,7 @@ interface Props {
 export const VideoNewsShowcase = memo(function VideoNewsShowcase({
   videos,
   onPlayVideo,
+  onViewAllVideos,
   onPressArticle,
 }: Props) {
   const {
@@ -83,18 +85,21 @@ export const VideoNewsShowcase = memo(function VideoNewsShowcase({
 
   const allVideoArticles = videos.map((v) => v.article);
 
-  const renderVideoCard = ({ item }: { item: HomeVideoEntry }) => {
+  const renderVideoCard = ({ item, index }: { item: HomeVideoEntry; index: number }) => {
     const { article, categoryKey, categoryLabel, categoryColor } = item;
     const thumbUri = getThumbUrl(item);
     const isBookmarked = Boolean(bookmarks[article.id]);
     const isRead = isArticleRead(article.id);
     const isYouTube = Boolean(extractYouTubeId(article.videoUrl || article.link));
+    const isYouTubeNativeLink = /^https?:\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be)/i.test(
+      article.link || '',
+    );
     const sourceInfo = getSourceDisplayInfo(article.link, article.author, categoryLabel);
     const showLogo = Boolean(sourceInfo.logoUrl && !logoErrors[sourceInfo.logoUrl]);
 
     return (
       <Pressable
-        onPress={() => onPlayVideo(item)}
+        onPress={() => onPlayVideo(item, index)}
         style={({ pressed }) => [
           styles.videoCard,
           {
@@ -235,17 +240,24 @@ export const VideoNewsShowcase = memo(function VideoNewsShowcase({
               hitSlop={6}
               onPress={(e) => {
                 e.stopPropagation();
-                onPressArticle(
-                  { ...article, imageUrl: article.imageUrl || thumbUri },
-                  allVideoArticles,
-                  categoryKey,
-                  categoryLabel,
-                );
+                if (isYouTubeNativeLink) {
+                  onPlayVideo(item, index);
+                } else {
+                  onPressArticle(
+                    { ...article, imageUrl: article.imageUrl || thumbUri },
+                    allVideoArticles,
+                    categoryKey,
+                    categoryLabel,
+                  );
+                }
               }}
               style={({ pressed }) => [
                 styles.readStoryChip,
                 {
-                  backgroundColor: withAlpha(colors.primary, isDark ? 0.2 : 0.1),
+                  backgroundColor: withAlpha(
+                    isYouTubeNativeLink ? '#EF4444' : colors.primary,
+                    isDark ? 0.2 : 0.1,
+                  ),
                   opacity: pressed ? 0.72 : 1,
                 },
               ]}
@@ -253,15 +265,24 @@ export const VideoNewsShowcase = memo(function VideoNewsShowcase({
               <Text
                 style={[
                   styles.readStoryText,
-                  { color: colors.primary, fontSize: 10 * scale },
+                  {
+                    color: isYouTubeNativeLink ? '#EF4444' : colors.primary,
+                    fontSize: 10 * scale,
+                  },
                 ]}
               >
-                {isEn ? 'Article' : 'อ่านข่าว'}
+                {isYouTubeNativeLink
+                  ? isEn
+                    ? 'Watch'
+                    : 'ดูคลิป'
+                  : isEn
+                  ? 'Article'
+                  : 'อ่านข่าว'}
               </Text>
               <MaterialCommunityIcons
                 name="chevron-right"
                 size={12 * scale}
-                color={colors.primary}
+                color={isYouTubeNativeLink ? '#EF4444' : colors.primary}
               />
             </Pressable>
           </View>
@@ -311,16 +332,29 @@ export const VideoNewsShowcase = memo(function VideoNewsShowcase({
           </View>
         </View>
 
-        <View style={styles.swipeHint}>
-          <MaterialCommunityIcons
-            name="gesture-swipe-horizontal"
-            size={13 * scale}
-            color={colors.muted}
-          />
-          <Text style={[styles.swipeHintText, { color: colors.muted, fontSize: 10.5 * scale }]}>
-            {isEn ? 'Tap to play' : 'แตะดูได้เลย'}
+        <Pressable
+          hitSlop={8}
+          onPress={() => {
+            if (onViewAllVideos) {
+              onViewAllVideos();
+            } else if (videos[0]) {
+              onPlayVideo(videos[0], 0);
+            }
+          }}
+          style={({ pressed }) => [
+            styles.swipeHint,
+            { opacity: pressed ? 0.7 : 1 },
+          ]}
+        >
+          <Text style={[styles.swipeHintText, { color: colors.primary, fontSize: 11 * scale }]}>
+            {isEn ? 'Watch all' : 'ดูทั้งหมด'}
           </Text>
-        </View>
+          <MaterialCommunityIcons
+            name="chevron-right"
+            size={14 * scale}
+            color={colors.primary}
+          />
+        </Pressable>
       </View>
 
       {/* Horizontal Cinema Video Cards */}

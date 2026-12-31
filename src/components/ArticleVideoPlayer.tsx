@@ -1,6 +1,7 @@
-import { Linking, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Linking, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { normalizeVideoEmbedUrl } from '../utils/content';
+import { sanitizeVideoUrl } from '../utils/content';
 
 interface Props {
   videoUrl: string;
@@ -9,16 +10,17 @@ interface Props {
 }
 
 export function ArticleVideoPlayer({ videoUrl, autoPlay = false, style }: Props) {
-  const embedUrl = normalizeVideoEmbedUrl(videoUrl);
+  const [isLoading, setIsLoading] = useState(true);
+  const embedUrl = sanitizeVideoUrl(videoUrl);
+  if (!embedUrl) {
+    return null;
+  }
+
   const isYouTube = /youtube(?:-nocookie)?\.com|youtu\.be/i.test(embedUrl);
-  const isDirectVideo =
-    /\.(?:mp4|webm|m3u8)(?:\?.*)?$/i.test(embedUrl) ||
-    embedUrl.includes('.mp4') ||
-    embedUrl.includes('.webm') ||
-    embedUrl.includes('.m3u8');
+  const isDirectVideo = /\.(?:mp4|webm|m3u8|m4v|mov)(?:\?.*)?$/i.test(embedUrl);
 
   const finalSrc = isYouTube
-    ? `${embedUrl}${embedUrl.includes('?') ? '&' : '?'}playsinline=1&rel=0&modestbranding=1&enablejsapi=1${autoPlay ? '&autoplay=1' : ''}`
+    ? `${embedUrl}${embedUrl.includes('?') ? '&' : '?'}playsinline=1&rel=0&modestbranding=1&enablejsapi=1&origin=https://www.youtube.com${autoPlay ? '&autoplay=1' : ''}`
     : embedUrl;
 
   const htmlContent = `
@@ -63,7 +65,7 @@ export function ArticleVideoPlayer({ videoUrl, autoPlay = false, style }: Props)
               src="${finalSrc}"
               referrerpolicy="strict-origin-when-cross-origin"
               frameborder="0"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
               allowfullscreen>
             </iframe>`
       }
@@ -78,14 +80,16 @@ export function ArticleVideoPlayer({ videoUrl, autoPlay = false, style }: Props)
         originWhitelist={['*']}
         source={{
           html: htmlContent,
-          baseUrl: isYouTube ? 'https://www.youtube-nocookie.com' : undefined,
+          baseUrl: isYouTube ? 'https://www.youtube.com' : undefined,
         }}
         allowsFullscreenVideo
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction={false}
         javaScriptEnabled
         domStorageEnabled
-        userAgent="Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+        thirdPartyCookiesEnabled
+        onLoadEnd={() => setIsLoading(false)}
+        userAgent="Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36"
         style={styles.webView}
         scrollEnabled={false}
         bounces={false}
@@ -96,10 +100,11 @@ export function ArticleVideoPlayer({ videoUrl, autoPlay = false, style }: Props)
             request.url.includes('youtube-nocookie.com') ||
             request.url.includes('youtube.com') ||
             request.url.includes('googlevideo.com') ||
+            request.url.includes('ytimg.com') ||
             request.url.includes('player.vimeo.com') ||
-            request.url.includes('.mp4') ||
-            request.url.includes('.webm') ||
-            request.url.includes('.m3u8')
+            request.url.includes('dailymotion.com') ||
+            request.url.includes('facebook.com/plugins/video.php') ||
+            /\.(?:mp4|webm|m3u8|m4v|mov)(?:\?|$)/i.test(request.url)
           ) {
             return true;
           }
@@ -110,6 +115,11 @@ export function ArticleVideoPlayer({ videoUrl, autoPlay = false, style }: Props)
           return true;
         }}
       />
+      {isLoading ? (
+        <View style={styles.loaderOverlay} pointerEvents="none">
+          <ActivityIndicator size="small" color="#FFFFFF" />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -126,5 +136,15 @@ const styles = StyleSheet.create({
   webView: {
     backgroundColor: '#000000',
     flex: 1,
+  },
+  loaderOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
   },
 });

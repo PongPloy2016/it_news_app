@@ -20,13 +20,11 @@ import { HomeEditorialSkeleton } from '../../../components/SkeletonCard';
 import { FlashDispatchTicker } from '../../../components/home/FlashDispatchTicker';
 import { HeroShowcase } from '../../../components/home/HeroShowcase';
 import { HomeEditorialHeader } from '../../../components/home/HomeEditorialHeader';
-import {
-  ActiveVideoModalItem,
-  HomeVideoPlayerModal,
-} from '../../../components/home/HomeVideoPlayerModal';
 import { VideoNewsShowcase } from '../../../components/home/VideoNewsShowcase';
 import { CategoryQuickNav } from '../../../components/home/CategoryQuickNav';
 import { CategorySectionBlock } from '../../../components/home/CategorySectionBlock';
+import { NewsArticle } from '../../../types';
+import { sanitizeVideoUrl } from '../../../utils/content';
 import { withAlpha } from '../constants';
 import { LatestViewModel } from '../types';
 import { CategoryTabBar } from './CategoryTabBar';
@@ -57,6 +55,7 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
     totalAllArticlesCount,
     handleRefreshAll,
     handlePressArticle,
+    handleOpenVideoPlayer,
     handleViewAllCategory,
     handleSelectCategoryQuickNav,
     setCategoryLayout,
@@ -70,7 +69,6 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
 
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [showReadyPill, setShowReadyPill] = useState(false);
-  const [activeVideoItem, setActiveVideoItem] = useState<ActiveVideoModalItem | null>(null);
   const wasBusyRef = useRef(false);
   const isEn = resolvedLanguage === 'en';
   const hiddenCount = homePrefs.hiddenCategories.length;
@@ -103,15 +101,29 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
 
   const handlePlayVideo = useCallback(
     (
-      article: ActiveVideoModalItem['article'],
+      article: NewsArticle,
       categoryKey?: string,
       categoryLabel?: string,
       categoryColor?: string,
     ) => {
-      if (!article.videoUrl) return;
-      setActiveVideoItem({ article, categoryKey, categoryLabel, categoryColor });
+      const cleanVideo = sanitizeVideoUrl(article.videoUrl || article.link);
+      if (!cleanVideo) return;
+      const existingIdx = videoArticles.findIndex(
+        (v) => v.article.id === article.id || v.article.videoUrl === cleanVideo,
+      );
+      if (existingIdx >= 0) {
+        handleOpenVideoPlayer(videoArticles, existingIdx);
+        return;
+      }
+      const tappedEntry = {
+        article: { ...article, videoUrl: cleanVideo },
+        categoryKey: categoryKey || 'thai-news',
+        categoryLabel: categoryLabel || 'วิดีโอข่าว',
+        categoryColor: categoryColor || colors.primary,
+      };
+      handleOpenVideoPlayer([tappedEntry, ...videoArticles], 0);
     },
-    [],
+    [videoArticles, handleOpenVideoPlayer, colors.primary],
   );
 
   const handleScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -189,11 +201,12 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
           />
         )}
 
-        {/* 3. Video News Showcase (คลิปข่าว / วิดีโอแนะนำ - แตะเล่นได้ทันทีบนหน้าแรก) */}
+        {/* 3. Video News Showcase (คลิปวิดีโอข่าวจริง - เปิดหน้าเต็มปัดดูทีละหน้าได้) */}
         {homePrefs.showVideos && videoArticles.length > 0 && (
           <VideoNewsShowcase
             videos={videoArticles}
-            onPlayVideo={setActiveVideoItem}
+            onPlayVideo={(_, idx) => handleOpenVideoPlayer(videoArticles, idx)}
+            onViewAllVideos={() => handleOpenVideoPlayer(videoArticles, 0)}
             onPressArticle={handlePressArticle}
           />
         )}
@@ -232,6 +245,7 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
       remoteSettings.home_quick_nav_enabled,
       handleOpenCustomizer,
       handlePlayVideo,
+      handleOpenVideoPlayer,
       isRefreshing,
       showReadyPill,
       loadProgress,
@@ -471,14 +485,6 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
           styles.bottomAdBanner,
           { backgroundColor: colors.surface, borderTopColor: colors.border },
         ]}
-      />
-
-      <HomeVideoPlayerModal
-        item={activeVideoItem}
-        onClose={() => setActiveVideoItem(null)}
-        onOpenArticle={(article, categoryKey, categoryLabel) =>
-          handlePressArticle(article, undefined, categoryKey, categoryLabel)
-        }
       />
     </View>
   );

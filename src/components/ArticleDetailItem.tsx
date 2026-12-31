@@ -44,6 +44,7 @@ import {
   formatRelative,
   formatThaiDate,
   sanitizeImageUrl,
+  sanitizeVideoUrl,
   stripHtml,
 } from '../utils/content';
 import { shareArticle } from '../utils/share';
@@ -399,13 +400,14 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
       try {
         const result = await articleContentService.getFullArticle(article.link, article.id, force);
         if (result && (result.blocks.length > 0 || result.videoUrl)) {
-          setFullArticleData(result);
-          if (result.videoUrl && !article.videoUrl) {
-            imageService.recordArticleVideoUrl(article.link, result.videoUrl, article.id);
+          const cleanVideoUrl = sanitizeVideoUrl(result.videoUrl);
+          setFullArticleData({ ...result, videoUrl: cleanVideoUrl });
+          if (cleanVideoUrl && !sanitizeVideoUrl(article.videoUrl)) {
+            imageService.recordArticleVideoUrl(article.link, cleanVideoUrl, article.id);
             DeviceEventEmitter.emit('ARTICLE_VIDEO_DISCOVERED', {
               id: article.id,
               link: article.link,
-              videoUrl: result.videoUrl,
+              videoUrl: cleanVideoUrl,
             });
           }
         }
@@ -455,13 +457,14 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
       if (!isMounted) return;
       setIsLoadingFullContent(false);
       if (result && (result.blocks.length > 0 || result.videoUrl)) {
-        setFullArticleData(result);
-        if (result.videoUrl && !article.videoUrl) {
-          imageService.recordArticleVideoUrl(article.link, result.videoUrl, article.id);
+        const cleanVideoUrl = sanitizeVideoUrl(result.videoUrl);
+        setFullArticleData({ ...result, videoUrl: cleanVideoUrl });
+        if (cleanVideoUrl && !sanitizeVideoUrl(article.videoUrl)) {
+          imageService.recordArticleVideoUrl(article.link, cleanVideoUrl, article.id);
           DeviceEventEmitter.emit('ARTICLE_VIDEO_DISCOVERED', {
             id: article.id,
             link: article.link,
-            videoUrl: result.videoUrl,
+            videoUrl: cleanVideoUrl,
           });
         }
       }
@@ -475,7 +478,8 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
   const activeContent =
     fullArticleData?.fullText || initialBlocksResult?.fullText || article?.content || article?.description || '';
 
-  const effectiveVideoUrl = article?.videoUrl || fullArticleData?.videoUrl;
+  const effectiveVideoUrl =
+    sanitizeVideoUrl(article?.videoUrl) || sanitizeVideoUrl(fullArticleData?.videoUrl);
 
   const activeBlocks = useMemo(() => {
     let blocks: ArticleContentBlock[] = [];

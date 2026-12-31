@@ -353,16 +353,61 @@ export function getYouTubeThumbnailUrl(rawUrl?: string): string | undefined {
   return ytId ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg` : undefined;
 }
 
+const NON_VIDEO_ASSET_EXT_REGEX =
+  /\.(?:jpe?g|png|webp|gif|svg|avif|bmp|ico|tiff?|heic|css|js|mjs|json|xml|pdf|woff2?|ttf|eot|txt)$/i;
+
+const DIRECT_VIDEO_EXT_REGEX = /\.(?:mp4|webm|m3u8|m4v|mov)$/i;
+
+function extractDailymotionId(rawUrl?: string): string | undefined {
+  if (!rawUrl) return undefined;
+  const cleaned = he.decode(rawUrl).replace(/\\\//g, '/').trim();
+  const match =
+    cleaned.match(/(?:dailymotion\.com\/(?:embed\/)?video\/|dai\.ly\/)([a-zA-Z0-9]+)/i) ||
+    cleaned.match(/geo\.dailymotion\.com\/player\.html\?(?:[^"'\s<>]*&)?video=([a-zA-Z0-9]+)/i);
+  return match?.[1];
+}
+
+export function isPlayableVideoUrl(rawUrl?: string): boolean {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  let url = he.decode(rawUrl).replace(/\\\//g, '/').trim();
+  if (!url) return false;
+  if (url.startsWith('//')) {
+    url = 'https:' + url;
+  }
+  if (!/^https?:\/\/\S+/i.test(url)) return false;
+
+  let pathname = '';
+  try {
+    const parsed = new URL(url);
+    pathname = parsed.pathname || '';
+  } catch {
+    pathname = url.split('?')[0] || '';
+  }
+
+  // Strictly reject image and static non-video files (e.g. WordPress JSON-LD ImageObject contentUrl .jpg)
+  if (NON_VIDEO_ASSET_EXT_REGEX.test(pathname)) {
+    return false;
+  }
+
+  if (extractYouTubeId(url)) return true;
+  if (/vimeo\.com\/(?:video\/)?\d+/i.test(url)) return true;
+  if (extractDailymotionId(url)) return true;
+  if (/facebook\.com\/plugins\/video\.php/i.test(url)) return true;
+  if (DIRECT_VIDEO_EXT_REGEX.test(pathname)) return true;
+
+  return false;
+}
+
 export function normalizeVideoEmbedUrl(rawUrl: string): string {
   let url = he.decode(rawUrl).replace(/\\\//g, '/').trim();
   if (url.startsWith('//')) {
     url = 'https:' + url;
   }
 
-  // YouTube watch, shorts, embed, or short URL
+  // YouTube watch, shorts, embed, or short URL -> standard YouTube embed (best Android WebView playback compatibility)
   const ytId = extractYouTubeId(url);
   if (ytId) {
-    return `https://www.youtube-nocookie.com/embed/${ytId}`;
+    return `https://www.youtube.com/embed/${ytId}`;
   }
 
   // Vimeo
@@ -371,6 +416,38 @@ export function normalizeVideoEmbedUrl(rawUrl: string): string {
     return `https://player.vimeo.com/video/${vimeoMatch[1]}`;
   }
 
+  // Dailymotion
+  const dmId = extractDailymotionId(url);
+  if (dmId) {
+    return `https://geo.dailymotion.com/player.html?video=${dmId}`;
+  }
+
+  return url;
+}
+
+export function sanitizeVideoUrl(rawUrl?: string): string | undefined {
+  if (!rawUrl || !isPlayableVideoUrl(rawUrl)) return undefined;
+  return normalizeVideoEmbedUrl(rawUrl);
+}
+
+export function getWatchableVideoUrl(rawUrl?: string): string | undefined {
+  if (!rawUrl || !isPlayableVideoUrl(rawUrl)) return undefined;
+  let url = he.decode(rawUrl).replace(/\\\//g, '/').trim();
+  if (url.startsWith('//')) {
+    url = 'https:' + url;
+  }
+  const ytId = extractYouTubeId(url);
+  if (ytId) {
+    return `https://www.youtube.com/watch?v=${ytId}`;
+  }
+  const vimeoMatch = url.match(/vimeo\.com\/(?:video\/)?(\d+)/i);
+  if (vimeoMatch?.[1]) {
+    return `https://vimeo.com/${vimeoMatch[1]}`;
+  }
+  const dmId = extractDailymotionId(url);
+  if (dmId) {
+    return `https://www.dailymotion.com/video/${dmId}`;
+  }
   return url;
 }
 
@@ -450,8 +527,16 @@ export function getSourceDisplayInfo(
     }
   }
 
+  const authorName = cleanAuthorName(rawAuthor);
   let sourceName = '';
-  if (domain) {
+  const isVideoHost = Boolean(
+    domain && /(?:^|\.)(?:youtube(?:-nocookie)?\.com|youtu\.be|vimeo\.com|dailymotion\.com)$/i.test(domain),
+  );
+
+  if (isVideoHost && authorName) {
+    // Prefer actual YouTube/Vimeo channel name over generic "Youtube"
+    sourceName = authorName;
+  } else if (domain) {
     for (const [pattern, label] of KNOWN_PUBLISHER_NAMES) {
       if (pattern.test(domain)) {
         sourceName = label;
@@ -464,7 +549,6 @@ export function getSourceDisplayInfo(
     }
   }
 
-  const authorName = cleanAuthorName(rawAuthor);
   if (!sourceName) {
     sourceName = feedLabel || authorName || 'Thailand News';
   }
@@ -481,22 +565,90 @@ export function getSourceDisplayInfo(
   };
 }
 
+function findVideoUrlInJsonLdNode(node: unknown, depth = 0): string | undefined {
+  if (!node || depth > 8) return undefined;
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const found = findVideoUrlInJsonLdNode(item, depth + 1);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  if (typeof node !== 'object') return undefined;
+
+  const obj = node as Record<string, unknown>;
+  const rawType = obj['@type'];
+  const types = Array.isArray(rawType) ? rawType.map(String) : rawType ? [String(rawType)] : [];
+  const isVideoObject = types.some((t) => /videoobject/i.test(t));
+
+  if (isVideoObject) {
+    for (const key of ['embedUrl', 'contentUrl', 'url']) {
+      const val = obj[key];
+      if (typeof val === 'string') {
+        const clean = sanitizeVideoUrl(val);
+        if (clean) return clean;
+      }
+    }
+  }
+
+  // Recurse into nested JSON-LD fields (e.g. @graph, video, associatedMedia)
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === 'video' && typeof v === 'string') {
+      const clean = sanitizeVideoUrl(v);
+      if (clean) return clean;
+    }
+    if (v && typeof v === 'object') {
+      const found = findVideoUrlInJsonLdNode(v, depth + 1);
+      if (found) return found;
+    }
+  }
+  return undefined;
+}
+
+function extractJsonLdVideoObjectUrl(normalizedSource: string): string | undefined {
+  // 1. Parse <script type="application/ld+json"> blocks safely so ImageObject contentUrl is NEVER matched
+  const scriptRegex = /<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let scriptExec: RegExpExecArray | null;
+  while ((scriptExec = scriptRegex.exec(normalizedSource)) !== null) {
+    const rawJson = scriptExec[1]?.trim();
+    if (!rawJson || !/video/i.test(rawJson)) continue;
+    try {
+      const parsed = JSON.parse(rawJson);
+      const found = findVideoUrlInJsonLdNode(parsed);
+      if (found) return found;
+    } catch {
+      // Malformed JSON-LD; fall through to scoped regex check below
+      const scopedMatch = rawJson.match(
+        /"@type"\s*:\s*"VideoObject"[\s\S]{0,800}?"(?:embedUrl|contentUrl)"\s*:\s*"([^"]+)"/i,
+      );
+      if (scopedMatch?.[1]) {
+        const clean = sanitizeVideoUrl(scopedMatch[1]);
+        if (clean) return clean;
+      }
+    }
+  }
+
+  // 2. Fallback for raw JSON-LD snippets without <script> tags: strictly require VideoObject type
+  const inlineVideoObjMatch = normalizedSource.match(
+    /"@type"\s*:\s*"VideoObject"[\s\S]{0,800}?"(?:embedUrl|contentUrl)"\s*:\s*["']([^"']+)["']/i,
+  );
+  if (inlineVideoObjMatch?.[1]) {
+    const clean = sanitizeVideoUrl(inlineVideoObjMatch[1]);
+    if (clean) return clean;
+  }
+
+  return undefined;
+}
+
 export function extractArticleMetadataVideoUrl(source?: string): string | undefined {
   if (!source) return undefined;
   const normalizedSource = source.replace(/\\\//g, '/');
 
-  // 1. Check JSON-LD metadata for VideoObject (contentUrl or embedUrl)
-  const jsonLdVideoMatch =
-    normalizedSource.match(/"(?:contentUrl|embedUrl)"\s*:\s*["']([^"']+)["']/i) ||
-    normalizedSource.match(/"video"\s*:\s*["'](https?:\/\/[^"']+)["']/i);
-  if (jsonLdVideoMatch?.[1]) {
-    const src = he.decode(jsonLdVideoMatch[1]).trim();
-    if (/^https?:\/\/\S+/i.test(src) || src.startsWith('//')) {
-      return normalizeVideoEmbedUrl(src);
-    }
-  }
+  // 1. Check JSON-LD VideoObject only (never ImageObject)
+  const jsonLdVideo = extractJsonLdVideoObjectUrl(normalizedSource);
+  if (jsonLdVideo) return jsonLdVideo;
 
-  // 2. Check meta tags: og:video and twitter:player
+  // 2. Check meta tags: og:video and twitter:player (strictly validated as playable video)
   const metaVideoMatch =
     normalizedSource.match(
       /<meta\b[^>]*property\s*=\s*["']og:video(?::url|:secure_url)?["'][^>]*content\s*=\s*["']([^"']+)["']/i,
@@ -511,25 +663,26 @@ export function extractArticleMetadataVideoUrl(source?: string): string | undefi
       /<meta\b[^>]*content\s*=\s*["']([^"']+)["'][^>]*(?:name|property)\s*=\s*["']twitter:player(?::stream)?["']/i,
     );
   if (metaVideoMatch?.[1]) {
-    const src = he.decode(metaVideoMatch[1]).trim();
-    if (/^https?:\/\/\S+/i.test(src) || src.startsWith('//')) {
-      return normalizeVideoEmbedUrl(src);
-    }
+    const clean = sanitizeVideoUrl(metaVideoMatch[1]);
+    if (clean) return clean;
   }
 
   // 3. Check embedded video iframes inside article HTML (including lazy-loaded WordPress iframes)
   const iframeRegex =
-    /<iframe\b[^>]*\b(?:data-lazy-src|data-litespeed-src|data-src|src)\s*=\s*["']([^"']+)["'][^>]*>/gi;
+    /<iframe\b[^>]*\b(?:data-lazy-src|data-litespeed-src|data-embed-src|data-src|src)\s*=\s*["']([^"']+)["'][^>]*>/gi;
   let iframeExec: RegExpExecArray | null;
   while ((iframeExec = iframeRegex.exec(normalizedSource)) !== null) {
-    const src = he.decode(iframeExec[1]).trim();
-    if (
-      /youtube(?:-nocookie)?\.com\/(?:embed|v|shorts)\/|youtu\.be\/|player\.vimeo\.com\/video\/|dailymotion\.com\/embed\/|\.mp4|\.webm|\.m3u8/i.test(
-        src,
-      )
-    ) {
-      return normalizeVideoEmbedUrl(src);
-    }
+    const clean = sanitizeVideoUrl(iframeExec[1]);
+    if (clean) return clean;
+  }
+
+  // 4. Check HTML5 <video> / <source> tags
+  const videoTagMatch = normalizedSource.match(
+    /<(?:video|source)\b[^>]*\b(?:data-src|src)\s*=\s*["']([^"']+)["']/i,
+  );
+  if (videoTagMatch?.[1]) {
+    const clean = sanitizeVideoUrl(videoTagMatch[1]);
+    if (clean) return clean;
   }
 
   return undefined;
@@ -540,16 +693,9 @@ export function extractVideoUrl(...sources: Array<string | undefined>): string |
     if (!rawSource) continue;
     const source = rawSource.replace(/\\\//g, '/');
 
-    // 1. Check JSON-LD metadata for VideoObject (contentUrl or embedUrl)
-    const jsonLdVideoMatch =
-      source.match(/"(?:contentUrl|embedUrl)"\s*:\s*["']([^"']+)["']/i) ||
-      source.match(/"video"\s*:\s*["'](https?:\/\/[^"']+)["']/i);
-    if (jsonLdVideoMatch?.[1]) {
-      const src = he.decode(jsonLdVideoMatch[1]).trim();
-      if (/^https?:\/\/\S+/i.test(src) || src.startsWith('//')) {
-        return normalizeVideoEmbedUrl(src);
-      }
-    }
+    // 1. Check JSON-LD VideoObject only (never ImageObject)
+    const jsonLdVideo = extractJsonLdVideoObjectUrl(source);
+    if (jsonLdVideo) return jsonLdVideo;
 
     // 2. Check meta tags: og:video and twitter:player
     const metaVideoMatch =
@@ -566,10 +712,8 @@ export function extractVideoUrl(...sources: Array<string | undefined>): string |
         /<meta\b[^>]*content\s*=\s*["']([^"']+)["'][^>]*(?:name|property)\s*=\s*["']twitter:player(?::stream)?["']/i,
       );
     if (metaVideoMatch?.[1]) {
-      const src = he.decode(metaVideoMatch[1]).trim();
-      if (/^https?:\/\/\S+/i.test(src) || src.startsWith('//')) {
-        return normalizeVideoEmbedUrl(src);
-      }
+      const clean = sanitizeVideoUrl(metaVideoMatch[1]);
+      if (clean) return clean;
     }
 
     // 3. Check iframe embed src (including WordPress lazy-load data-src / data-lazy-src / data-litespeed-src)
@@ -577,14 +721,8 @@ export function extractVideoUrl(...sources: Array<string | undefined>): string |
       /<iframe\b[^>]*\b(?:data-lazy-src|data-litespeed-src|data-embed-src|data-src|src)\s*=\s*["']([^"']+)["'][^>]*>/gi;
     let iframeExec: RegExpExecArray | null;
     while ((iframeExec = iframeRegex.exec(source)) !== null) {
-      const src = he.decode(iframeExec[1]).trim();
-      if (
-        /youtube(?:-nocookie)?\.com|youtu\.be|vimeo\.com|dailymotion\.com|facebook\.com\/plugins\/video|vietnam\.vn|\.mp4|\.webm|\.m3u8/i.test(
-          src,
-        )
-      ) {
-        return normalizeVideoEmbedUrl(src);
-      }
+      const clean = sanitizeVideoUrl(iframeExec[1]);
+      if (clean) return clean;
     }
 
     // 4. Check HTML5 video or source tags
@@ -592,10 +730,8 @@ export function extractVideoUrl(...sources: Array<string | undefined>): string |
       /<(?:video|source)\b[^>]*\b(?:data-src|src)\s*=\s*["']([^"']+)["']/i,
     );
     if (videoTagMatch?.[1]) {
-      const src = he.decode(videoTagMatch[1]).trim();
-      if (/^https?:\/\/\S+/i.test(src) || src.startsWith('//')) {
-        return normalizeVideoEmbedUrl(src);
-      }
+      const clean = sanitizeVideoUrl(videoTagMatch[1]);
+      if (clean) return clean;
     }
 
     // 5. Check data attributes for video players (data-video-src, data-video-url, data-mp4, data-stream)
@@ -603,7 +739,8 @@ export function extractVideoUrl(...sources: Array<string | undefined>): string |
       /\b(?:data-video-src|data-video-url|data-video|data-mp4|data-stream|data-hls)\s*=\s*["'](https?:\/\/[^"']+)["']/i,
     );
     if (dataVideoMatch?.[1]) {
-      return normalizeVideoEmbedUrl(dataVideoMatch[1]);
+      const clean = sanitizeVideoUrl(dataVideoMatch[1]);
+      if (clean) return clean;
     }
 
     // 6. Check direct .mp4 or .m3u8 streams configured in script/player
@@ -611,13 +748,14 @@ export function extractVideoUrl(...sources: Array<string | undefined>): string |
       /(?:file|source|src|videoUrl|streamUrl)\s*[:=]\s*["'](https?:\/\/[^"']+\.(?:mp4|webm|m3u8)(?:\?[^"']*)?)["']/i,
     );
     if (directStreamMatch?.[1]) {
-      return normalizeVideoEmbedUrl(directStreamMatch[1]);
+      const clean = sanitizeVideoUrl(directStreamMatch[1]);
+      if (clean) return clean;
     }
 
     // 7. Check explicit YouTube link inside content or URL
     const ytId = extractYouTubeId(source);
     if (ytId) {
-      return `https://www.youtube-nocookie.com/embed/${ytId}`;
+      return `https://www.youtube.com/embed/${ytId}`;
     }
   }
   return undefined;

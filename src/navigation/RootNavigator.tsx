@@ -15,6 +15,7 @@ import { CategoryDetailScreen } from '../screens/CategoryDetailScreen';
 import { LatestScreen } from '../screens/LatestScreen';
 import { SearchScreen } from '../screens/SearchScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
+import { VideoPlayerScreen } from '../screens/VideoPlayerScreen';
 import { WebViewScreen } from '../screens/WebViewScreen';
 import { useNews } from '../store/NewsContext';
 import { MainTabParamList, RootStackParamList } from '../types';
@@ -1476,6 +1477,7 @@ export function RootNavigator() {
       >
         <Stack.Screen name="MainTabs" component={MainDrawer} options={{ headerShown: false }} />
         <Stack.Screen name="Article" component={ArticleDetailScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="VideoPlayer" component={VideoPlayerScreen} options={{ headerShown: false }} />
         <Stack.Screen
           name="CategoryDetail"
           component={CategoryDetailScreen}

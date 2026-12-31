@@ -4,9 +4,9 @@ import {
   extractImages,
   extractVideoUrl,
   getYouTubeThumbnailUrl,
-  normalizeVideoEmbedUrl,
   parseDate,
   sanitizeImageUrl,
+  sanitizeVideoUrl,
   stripHtml,
 } from '../../utils/content';
 import { asArray, extractNodeText } from './parser';
@@ -88,7 +88,7 @@ export function normalizeRawEntry(
 
   const ytVideoId = extractNodeText(entry['yt:videoId']).trim();
   if (/^[a-zA-Z0-9_-]{11}$/.test(ytVideoId)) {
-    videoUrl = `https://www.youtube-nocookie.com/embed/${ytVideoId}`;
+    videoUrl = `https://www.youtube.com/embed/${ytVideoId}`;
   }
 
   if (!videoUrl) {
@@ -108,16 +108,19 @@ export function normalizeRawEntry(
         type.startsWith('video/') ||
         medium === 'video' ||
         /\.(mp4|webm|m3u8|m4v)(\?|$)/i.test(url) ||
-        /youtube(?:-nocookie)?\.com|youtu\.be|vimeo\.com/i.test(url)
+        /youtube(?:-nocookie)?\.com|youtu\.be|vimeo\.com|dailymotion\.com/i.test(url)
       ) {
-        videoUrl = normalizeVideoEmbedUrl(url);
-        break;
+        const clean = sanitizeVideoUrl(url);
+        if (clean) {
+          videoUrl = clean;
+          break;
+        }
       }
     }
   }
 
   if (!videoUrl) {
-    videoUrl = extractVideoUrl(link, content, summary, fullText);
+    videoUrl = sanitizeVideoUrl(extractVideoUrl(link, content, summary, fullText));
   }
 
   const contentImages = extractImages(content, summary);

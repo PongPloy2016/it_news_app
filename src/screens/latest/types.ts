@@ -106,6 +106,7 @@ export interface LatestViewModel {
     categoryKey?: string,
     categoryLabel?: string,
   ) => void;
+  handleOpenVideoPlayer: (videos: HomeVideoEntry[], initialIndex?: number) => void;
   handleViewAllCategory: (groupKey: string) => void;
   handleSelectCategoryQuickNav: (groupKey: string) => void;
   handleCategoryTabChange: (key: string) => void;

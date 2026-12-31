@@ -1,7 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import he from 'he';
 import { resolveGoogleNewsUrl } from './imageService';
-import { extractArticleMetadataVideoUrl, extractVideoUrl, sanitizeImageUrl } from '../utils/content';
+import {
+  extractArticleMetadataVideoUrl,
+  extractVideoUrl,
+  sanitizeImageUrl,
+  sanitizeVideoUrl,
+} from '../utils/content';
 
 export interface ArticleContentBlock {
   type: 'paragraph' | 'heading' | 'quote' | 'list' | 'image';
@@ -772,6 +777,7 @@ export const articleContentService = {
         if (cachedJson) {
           const parsed = JSON.parse(cachedJson) as FullArticleResult;
           parsed.source = 'cache';
+          parsed.videoUrl = sanitizeVideoUrl(parsed.videoUrl);
           // Ensure blocks exist in cached result and re-fetch if previously only had <= 1 paragraph
           // or if Kapook / Ejan was cached with zero images
           const isKapookOrEjan = url.includes('kapook.com') || url.includes('ejan.co');

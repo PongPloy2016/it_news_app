@@ -64,6 +64,18 @@ function resolveThaiScreenInfo(route?: { name: string; params?: any }): {
         pageTitle: art?.title ? `อ่านข่าว: ${art.title.slice(0, 60)}` : 'อ่านข่าว',
       };
     }
+    case 'VideoPlayer': {
+      const videos = route.params?.videos;
+      const idx = route.params?.initialIndex ?? 0;
+      const current = Array.isArray(videos) ? videos[idx] : undefined;
+      return {
+        screenName: 'วิดีโอข่าว',
+        screenClass: 'VideoPlayerScreen',
+        pageTitle: current?.article?.title
+          ? `วิดีโอข่าว: ${current.article.title.slice(0, 60)}`
+          : 'วิดีโอข่าว',
+      };
+    }
     case 'Categories':
       return {
         screenName: 'หมวดหมู่ข่าวสารทั้งหมด',

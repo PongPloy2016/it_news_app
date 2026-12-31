@@ -8,12 +8,14 @@ import { getCategoryShortLabel, getCategoryVisual } from '../../config/categoryV
 import { storage } from '../../data/database';
 import { articleRepository } from '../../data/database/articles';
 import { feedService } from '../../services/feedService';
-import { homeSectionsService } from '../../services/homeSectionsService';
+import { homeSectionsService, HomeVideoEntry } from '../../services/homeSectionsService';
 import { imageService } from '../../services/imageService';
 import { showInterstitialAndNavigate } from '../../services/interstitialService';
 import { analyticsService } from '../../services/analyticsService';
+import { videoFeedService } from '../../services/videoFeedService';
 import { useNews } from '../../store/NewsContext';
 import { CardLayoutOption, NewsArticle, RootStackParamList } from '../../types';
+import { sanitizeVideoUrl } from '../../utils/content';
 import { GROUP_ICONS, PAGE_SIZE } from './constants';
 import { HomePreferences, HomeSectionLayout, LatestViewModel, StatusFilter } from './types';
 
@@ -198,6 +200,7 @@ export function useLatestViewModel(): LatestViewModel {
 
   // Home Editorial category sections state
   const [categorySections, setCategorySections] = useState<Record<string, NewsArticle[]>>({});
+  const [liveYouTubeVideos, setLiveYouTubeVideos] = useState<HomeVideoEntry[]>([]);
   const [isSectionsLoading, setIsSectionsLoading] = useState(true);
   const [loadProgress, setLoadProgress] = useState(0.12);
   const [loadingStageText, setLoadingStageText] = useState('กำลังเชื่อมต่อแหล่งข่าว...');
@@ -361,21 +364,44 @@ export function useLatestViewModel(): LatestViewModel {
     };
   }, [feedGroups]);
 
+  // Load real official Thai News/Tech/Mobile/EV YouTube videos (cached first, then live Atom RSS)
+  useEffect(() => {
+    let isMounted = true;
+    void (async () => {
+      try {
+        const cachedVideos = await videoFeedService.getCachedLiveVideos(feedGroups, resolvedLanguage);
+        if (isMounted && cachedVideos.length > 0) {
+          setLiveYouTubeVideos(cachedVideos);
+        }
+        const freshVideos = await videoFeedService.fetchLiveVideos(feedGroups, resolvedLanguage, false);
+        if (isMounted && freshVideos.length > 0) {
+          setLiveYouTubeVideos(freshVideos);
+        }
+      } catch {
+        // Best-effort live video feed fetch
+      }
+    })();
+    return () => {
+      isMounted = false;
+    };
+  }, [feedGroups, resolvedLanguage]);
+
   // Listen for live video discoveries from ArticleDetailItem so Home updates immediately
   useEffect(() => {
     const sub = DeviceEventEmitter.addListener(
       'ARTICLE_VIDEO_DISCOVERED',
       (payload?: { id?: string; link?: string; videoUrl?: string }) => {
-        if (!payload?.videoUrl) return;
-        const { id, link, videoUrl } = payload;
+        const cleanVideoUrl = sanitizeVideoUrl(payload?.videoUrl);
+        if (!cleanVideoUrl) return;
+        const { id, link } = payload || {};
         setCategorySections((prev) => {
           let changed = false;
           const next: Record<string, NewsArticle[]> = {};
           for (const [k, list] of Object.entries(prev)) {
             next[k] = list.map((item) => {
-              if ((item.id === id || (link && item.link === link)) && !item.videoUrl) {
+              if ((item.id === id || (link && item.link === link)) && !sanitizeVideoUrl(item.videoUrl)) {
                 changed = true;
-                return { ...item, videoUrl };
+                return { ...item, videoUrl: cleanVideoUrl };
               }
               return item;
             });
@@ -503,18 +529,20 @@ export function useLatestViewModel(): LatestViewModel {
                   prevFlat.filter((a) => a.imageUrl).map((a) => [a.id, a.imageUrl]),
                 );
                 const prevKnownVideos = new Map(
-                  prevFlat.filter((a) => a.videoUrl).map((a) => [a.id, a.videoUrl]),
+                  prevFlat
+                    .map((a) => [a.id, sanitizeVideoUrl(a.videoUrl)] as const)
+                    .filter((pair): pair is [string, string] => Boolean(pair[1])),
                 );
                 const preserved: Record<string, NewsArticle[]> = {};
                 for (const [k, list] of Object.entries(fresh)) {
                   if (activeKeySet.has(k)) {
                     preserved[k] = list.map((a) => {
-                      const videoUrl = a.videoUrl ?? prevKnownVideos.get(a.id);
+                      const videoUrl = sanitizeVideoUrl(a.videoUrl) ?? prevKnownVideos.get(a.id);
                       const imageUrl = a.imageUrl ?? prevKnownImages.get(a.id);
                       return {
                         ...a,
                         ...(imageUrl ? { imageUrl } : {}),
-                        ...(videoUrl ? { videoUrl } : {}),
+                        videoUrl,
                       };
                     });
                   }
@@ -526,11 +554,39 @@ export function useLatestViewModel(): LatestViewModel {
             setLoadProgress(1);
           }
         })(),
+        (async () => {
+          try {
+            const freshVideos = await videoFeedService.fetchLiveVideos(
+              feedGroups,
+              resolvedLanguage,
+              true,
+            );
+            if (freshVideos.length > 0) {
+              setLiveYouTubeVideos(freshVideos);
+            }
+          } catch {
+            // Non-blocking video feed refresh
+          }
+        })(),
       ]);
     } finally {
       setIsSectionsLoading(false);
     }
   };
+
+  const handleOpenVideoPlayer = useCallback(
+    (videos: HomeVideoEntry[], initialIndex: number = 0) => {
+      if (!videos || videos.length === 0) return;
+      const validList = videos.filter((v) => sanitizeVideoUrl(v?.article?.videoUrl || v?.article?.link));
+      if (validList.length === 0) return;
+      const safeIndex = Math.max(0, Math.min(initialIndex, validList.length - 1));
+      navigation.navigate('VideoPlayer', {
+        videos: validList,
+        initialIndex: safeIndex,
+      });
+    },
+    [navigation],
+  );
 
   const handlePressArticle = (
     item: NewsArticle,
@@ -701,10 +757,11 @@ export function useLatestViewModel(): LatestViewModel {
       categorySections,
       feedGroups,
       visibleHomeKeySet,
-      12,
+      16,
       resolvedLanguage,
+      liveYouTubeVideos,
     );
-  }, [categorySections, feedGroups, visibleHomeKeySet, resolvedLanguage]);
+  }, [categorySections, feedGroups, visibleHomeKeySet, resolvedLanguage, liveYouTubeVideos]);
 
   const tickerArticles = useMemo(() => {
     const visibleSections: Record<string, NewsArticle[]> = {};
@@ -800,14 +857,24 @@ export function useLatestViewModel(): LatestViewModel {
   const categoryVideoArticles = useMemo(() => {
     if (!isAggregateFeed || !activeGroupKey) return [];
     const catArticles = articles.length > 0 ? articles : (categorySections[activeGroupKey] || []);
+    const matchingLive = liveYouTubeVideos.filter((v) => v.categoryKey === activeGroupKey);
     return homeSectionsService.getVideoArticles(
       { [activeGroupKey]: catArticles },
       feedGroups,
       undefined,
-      8,
+      10,
       resolvedLanguage,
+      matchingLive,
     );
-  }, [isAggregateFeed, activeGroupKey, articles, categorySections, feedGroups, resolvedLanguage]);
+  }, [
+    isAggregateFeed,
+    activeGroupKey,
+    articles,
+    categorySections,
+    feedGroups,
+    resolvedLanguage,
+    liveYouTubeVideos,
+  ]);
 
   const categoryTickerArticles = useMemo(() => {
     if (!isAggregateFeed) return [];
@@ -907,6 +974,7 @@ export function useLatestViewModel(): LatestViewModel {
     hasFetchError,
     handleRefreshAll,
     handlePressArticle,
+    handleOpenVideoPlayer,
     handleViewAllCategory,
     handleSelectCategoryQuickNav,
     handleCategoryTabChange,

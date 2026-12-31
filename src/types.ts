@@ -96,6 +96,13 @@ export interface NewsArticle {
   readingTime: number;
 }
 
+export interface VideoPlayerItem {
+  article: NewsArticle;
+  categoryKey?: string;
+  categoryLabel?: string;
+  categoryColor?: string;
+}
+
 export type RootStackParamList = {
   MainTabs: { screen?: keyof MainTabParamList } | undefined;
   Article: {
@@ -104,6 +111,10 @@ export type RootStackParamList = {
     articles?: NewsArticle[];
     categoryKey?: string;
     categoryLabel?: string;
+  };
+  VideoPlayer: {
+    videos: VideoPlayerItem[];
+    initialIndex?: number;
   };
   WebView: { url: string; title?: string };
   CategoryDetail: { groupKey: string };
