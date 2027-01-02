@@ -1,11 +1,164 @@
 import { NativeModules, Platform, Linking } from 'react-native';
+import appConfig from '../../app.json';
 import { RemoteAppSettings } from '../types';
 
-export const CURRENT_APP_VERSION = '1.1.0';
-export const CURRENT_VERSION_CODE = 19;
+export const CURRENT_APP_VERSION = appConfig?.expo?.version || '1.1.0';
+export const CURRENT_VERSION_CODE = Number(appConfig?.expo?.android?.versionCode) || 19;
 export const PLAY_STORE_PACKAGE_NAME = 'com.pongploydev.technewsth.app';
 export const PLAY_STORE_WEB_URL = `https://play.google.com/store/apps/details?id=${PLAY_STORE_PACKAGE_NAME}`;
 export const PLAY_STORE_MARKET_URI = `market://details?id=${PLAY_STORE_PACKAGE_NAME}`;
+
+export type UpdateHighlightCategory = 'new' | 'video' | 'ui' | 'fix' | 'ai' | 'system';
+
+export interface UpdateHighlightItem {
+  category: UpdateHighlightCategory;
+  badge: string;
+  text: string;
+}
+
+export const DEFAULT_UPDATE_HIGHLIGHTS: UpdateHighlightItem[] = [
+  {
+    category: 'video',
+    badge: 'วิดีโอ',
+    text: 'หน้าวิดีโอข่าวเต็มจอ ปัดซ้าย-ขวาดูคลิปข่าวจริงจากช่อง YouTube สำนักข่าวไทย พร้อมแก้ปัญหาเล่นวิดีโอไม่ได้',
+  },
+  {
+    category: 'ui',
+    badge: 'ดีไซน์',
+    text: 'ปรับโฉมหน้าแรก หน้าข่าวที่บันทึก และจัดขนาดแบนเนอร์ให้กระชับ อ่านข่าวได้เต็มตามากขึ้น',
+  },
+  {
+    category: 'ai',
+    badge: 'AI',
+    text: 'ปรับปรุงหน้าอ่านข่าว ระบบสรุปข่าว AI อ่านออกเสียง และการนำทางระหว่างข่าวให้ลื่นไหลกว่าเดิม',
+  },
+  {
+    category: 'fix',
+    badge: 'แก้ไข',
+    text: 'เพิ่มความเสถียรในการโหลดภาพข่าว การแจ้งเตือนข่าวด่วน และแก้บั๊กการแสดงผลในหลายจุด',
+  },
+];
+
+/**
+ * Formats an update version string cleanly without producing malformed labels like "vbuild 33".
+ */
+export function formatUpdateVersionLabel(
+  targetVersion?: string | null,
+  availableVersionCode?: number,
+): string {
+  const raw = (targetVersion || '').trim();
+  const buildMatch = raw.match(/^v?build\s*#?(\d+)$/i);
+  if (buildMatch) {
+    return `Build ${buildMatch[1]}`;
+  }
+  if (availableVersionCode && (!raw || raw === CURRENT_APP_VERSION)) {
+    return `Build ${availableVersionCode}`;
+  }
+  if (!raw) {
+    return `v${CURRENT_APP_VERSION}`;
+  }
+  if (/^\d+(\.\d+)*$/.test(raw)) {
+    return `v${raw}`;
+  }
+  if (/^v\d+(\.\d+)*$/i.test(raw)) {
+    return `v${raw.slice(1)}`;
+  }
+  return raw;
+}
+
+function classifyHighlightLine(rawLine: string): UpdateHighlightItem {
+  let text = rawLine.replace(/^[\s•\-\*▪▸➤✓✔]+/, '').replace(/^\d+[\.)]\s*/, '').trim();
+
+  // Support explicit prefixes from Admin Panel (e.g. "NEW:", "UI:", "FIX:", "วิดีโอ:")
+  const prefixRules: Array<{ pattern: RegExp; category: UpdateHighlightCategory; badge: string }> = [
+    { pattern: /^(?:video|วิดีโอ)\s*[:：\-]\s*/i, category: 'video', badge: 'วิดีโอ' },
+    { pattern: /^(?:ui|design|ดีไซน์|หน้าตา)\s*[:：\-]\s*/i, category: 'ui', badge: 'ดีไซน์' },
+    { pattern: /^(?:fix|bug|แก้ไข|แก้บั๊ก)\s*[:：\-]\s*/i, category: 'fix', badge: 'แก้ไข' },
+    { pattern: /^(?:ai|เอไอ)\s*[:：\-]\s*/i, category: 'ai', badge: 'AI' },
+    { pattern: /^(?:perf|system|ระบบ|ประสิทธิภาพ)\s*[:：\-]\s*/i, category: 'system', badge: 'ระบบ' },
+    { pattern: /^(?:new|feat|ใหม่|ฟีเจอร์ใหม่)\s*[:：\-]\s*/i, category: 'new', badge: 'ใหม่' },
+  ];
+
+  for (const rule of prefixRules) {
+    if (rule.pattern.test(text)) {
+      return {
+        category: rule.category,
+        badge: rule.badge,
+        text: text.replace(rule.pattern, '').trim(),
+      };
+    }
+  }
+
+  // Smart auto-classification by Thai/English keywords
+  if (/วิดีโอ|youtube|คลิป|video/i.test(text)) {
+    return { category: 'video', badge: 'วิดีโอ', text };
+  }
+  if (/ui|ดีไซน์|หน้าจอ|หน้าแรก|หน้าตา|แบนเนอร์|โฆษณา|รูปภาพ|โฉม/i.test(text)) {
+    return { category: 'ui', badge: 'ดีไซน์', text };
+  }
+  if (/แก้ไข|แก้บั๊ก|ปัญหา|error|บั๊ก|fix/i.test(text)) {
+    return { category: 'fix', badge: 'แก้ไข', text };
+  }
+  if (/\bai\b|สรุปข่าว|อ่านออกเสียง|เสียง/i.test(text)) {
+    return { category: 'ai', badge: 'AI', text };
+  }
+  if (/เร็ว|ลื่น|เสถียร|ปลอดภัย|แจ้งเตือน|ระบบ/i.test(text)) {
+    return { category: 'system', badge: 'ระบบ', text };
+  }
+  return { category: 'new', badge: 'ใหม่', text };
+}
+
+/**
+ * Parses Supabase force_update_message into an optional intro subtitle and structured changelog items.
+ * Falls back cleanly to DEFAULT_UPDATE_HIGHLIGHTS when remote message is a single generic sentence.
+ */
+export function parseUpdateReleaseNotes(rawMessage?: string | null): {
+  subtitle: string;
+  items: UpdateHighlightItem[];
+} {
+  const defaultSubtitle = 'อัปเดตเพื่อรับฟีเจอร์ใหม่และประสบการณ์การอ่านข่าวที่ลื่นไหลยิ่งขึ้น';
+  const cleaned = (rawMessage || '').trim();
+  if (!cleaned) {
+    return { subtitle: defaultSubtitle, items: DEFAULT_UPDATE_HIGHLIGHTS };
+  }
+
+  const lines = cleaned
+    .split(/\r?\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const bulletPattern = /^(?:[•\-\*▪▸➤✓✔]|\d+[\.)]|(?:new|feat|ui|design|fix|bug|video|ai|perf|system|ใหม่|ดีไซน์|แก้ไข|วิดีโอ|ระบบ)\s*[:：\-])/i;
+
+  if (lines.length === 1) {
+    if (bulletPattern.test(lines[0])) {
+      return {
+        subtitle: defaultSubtitle,
+        items: [classifyHighlightLine(lines[0])],
+      };
+    }
+    return {
+      subtitle: lines[0],
+      items: DEFAULT_UPDATE_HIGHLIGHTS,
+    };
+  }
+
+  // Multi-line message from Admin Panel: if line 1 is plain intro text and line 2+ are bullets, split cleanly
+  let subtitle = defaultSubtitle;
+  let itemLines = lines;
+  if (!bulletPattern.test(lines[0]) && lines.slice(1).some((l) => bulletPattern.test(l))) {
+    subtitle = lines[0];
+    itemLines = lines.slice(1);
+  }
+
+  const parsedItems = itemLines
+    .map(classifyHighlightLine)
+    .filter((item) => item.text.length > 0);
+
+  return {
+    subtitle,
+    items: parsedItems.length > 0 ? parsedItems : DEFAULT_UPDATE_HIGHLIGHTS,
+  };
+}
 
 export enum UpdateAvailability {
   UNKNOWN = 0,

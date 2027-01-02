@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Modal,
   View,
   Text,
+  Image,
   StyleSheet,
   TouchableOpacity,
   TouchableWithoutFeedback,
@@ -10,14 +11,21 @@ import {
   Easing,
   StatusBar,
   Platform,
+  ScrollView,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+
+const APP_LOGO = require('../../assets/icon.png');
 import { useNews } from '../store/NewsContext';
 import {
   CheckUpdateStatus,
   inAppUpdateService,
   CURRENT_APP_VERSION,
+  CURRENT_VERSION_CODE,
+  formatUpdateVersionLabel,
+  parseUpdateReleaseNotes,
+  UpdateHighlightCategory,
 } from '../services/inAppUpdateService';
 
 interface ForceUpdateModalProps {
@@ -28,6 +36,53 @@ interface ForceUpdateModalProps {
 
 type ModalStep = 'prompt' | 'downloading';
 
+const CATEGORY_VISUALS: Record<
+  UpdateHighlightCategory,
+  {
+    icon: keyof typeof MaterialCommunityIcons.glyphMap;
+    accent: string;
+    bgLight: string;
+    bgDark: string;
+  }
+> = {
+  video: {
+    icon: 'play-circle-outline',
+    accent: '#EF4444',
+    bgLight: '#FEE2E2',
+    bgDark: 'rgba(239, 68, 68, 0.16)',
+  },
+  ui: {
+    icon: 'palette-outline',
+    accent: '#8B5CF6',
+    bgLight: '#EDE9FE',
+    bgDark: 'rgba(139, 92, 246, 0.18)',
+  },
+  ai: {
+    icon: 'creation-outline',
+    accent: '#6366F1',
+    bgLight: '#E0E7FF',
+    bgDark: 'rgba(99, 102, 241, 0.18)',
+  },
+  fix: {
+    icon: 'wrench-outline',
+    accent: '#D97706',
+    bgLight: '#FEF3C7',
+    bgDark: 'rgba(245, 158, 11, 0.16)',
+  },
+  system: {
+    icon: 'shield-check-outline',
+    accent: '#059669',
+    bgLight: '#D1FAE5',
+    bgDark: 'rgba(16, 185, 129, 0.16)',
+  },
+  new: {
+    icon: 'star-four-points-outline',
+    accent: '#2563EB',
+    bgLight: '#DBEAFE',
+    bgDark: 'rgba(59, 130, 246, 0.18)',
+  },
+};
+
 export function ForceUpdateModal({
   visible,
   updateStatus,
@@ -35,6 +90,10 @@ export function ForceUpdateModal({
 }: ForceUpdateModalProps) {
   const { colors, isDark } = useNews();
   const [step, setStep] = useState<ModalStep>('prompt');
+
+  // Card entrance animation
+  const cardScale = useRef(new Animated.Value(0.94)).current;
+  const cardOpacity = useRef(new Animated.Value(0)).current;
 
   // Google Dots Staggered Pulse Animation
   const dotScale1 = useRef(new Animated.Value(1)).current; // Cyan (Top-Left)
@@ -45,13 +104,28 @@ export function ForceUpdateModal({
   // Download Progress Animation (0% to 100%)
   const progressAnim = useRef(new Animated.Value(0)).current;
 
-  // Reset step to 'prompt' whenever modal opens
+  // Reset step to 'prompt' and play crisp entrance animation whenever modal opens
   useEffect(() => {
     if (visible) {
       setStep('prompt');
       progressAnim.setValue(0);
+      cardScale.setValue(0.94);
+      cardOpacity.setValue(0);
+      Animated.parallel([
+        Animated.spring(cardScale, {
+          toValue: 1,
+          tension: 75,
+          friction: 10,
+          useNativeDriver: true,
+        }),
+        Animated.timing(cardOpacity, {
+          toValue: 1,
+          duration: 200,
+          useNativeDriver: true,
+        }),
+      ]).start();
     }
-  }, [visible, progressAnim]);
+  }, [visible, progressAnim, cardScale, cardOpacity]);
 
   // Handle animation loop and simulated download during 'downloading' step
   useEffect(() => {
@@ -109,13 +183,25 @@ export function ForceUpdateModal({
     };
   }, [step, visible, updateStatus, dotScale1, dotScale2, dotScale3, dotScale4, progressAnim, onDismiss]);
 
+  const releaseNotes = useMemo(() => {
+    const rawMsg =
+      updateStatus?.remoteSettings?.force_update_message || updateStatus?.message;
+    return parseUpdateReleaseNotes(rawMsg);
+  }, [updateStatus?.remoteSettings?.force_update_message, updateStatus?.message]);
+
   if (!visible || !updateStatus || !updateStatus.isUpdateAvailable) {
     return null;
   }
 
-  const cleanTargetVersion = updateStatus.targetVersion
-    ? updateStatus.targetVersion.replace(/^v/, '')
-    : '1.0.6';
+  const targetVersionLabel = formatUpdateVersionLabel(
+    updateStatus.targetVersion,
+    updateStatus.playUpdateInfo?.availableVersionCode,
+  );
+  const currentVersionLabel = `v${CURRENT_APP_VERSION}`;
+  const currentBuildLabel = CURRENT_VERSION_CODE ? ` (Build ${CURRENT_VERSION_CODE})` : '';
+  const isForceUpdate = Boolean(updateStatus.isForceUpdate);
+  const headerBadgeText =
+    updateStatus.remoteSettings?.force_update_title?.trim() || 'เวอร์ชันใหม่พร้อมใช้งาน';
 
   const handleConfirmUpdate = async () => {
     // 1. Immediately switch to Google Play Downloading screen!
@@ -142,7 +228,15 @@ export function ForceUpdateModal({
 
   const handleCancelDownloading = () => {
     setStep('prompt');
-    onDismiss?.();
+    if (!isForceUpdate) {
+      onDismiss?.();
+    }
+  };
+
+  const handleBackdropDismiss = () => {
+    if (!isForceUpdate) {
+      onDismiss?.();
+    }
   };
 
   const progressWidth = progressAnim.interpolate({
@@ -240,218 +334,296 @@ export function ForceUpdateModal({
     );
   }
 
-  // STEP 1: Human-Crafted Update Prompt Modal
+  // STEP 1: Modern Editorial Update Prompt Modal
   return (
     <Modal
       visible={visible}
       transparent
       animationType="fade"
       statusBarTranslucent
-      onRequestClose={onDismiss}
+      onRequestClose={handleBackdropDismiss}
     >
-      <TouchableWithoutFeedback onPress={onDismiss}>
+      <TouchableWithoutFeedback onPress={handleBackdropDismiss}>
         <View style={styles.overlay}>
           <TouchableWithoutFeedback>
-            <View
+            <Animated.View
               style={[
                 styles.card,
                 {
-                  backgroundColor: isDark ? '#161922' : '#FFFFFF',
-                  borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
+                  backgroundColor: isDark ? '#121826' : '#FFFFFF',
+                  borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(15, 23, 42, 0.08)',
+                  opacity: cardOpacity,
+                  transform: [{ scale: cardScale }],
                 },
               ]}
             >
-              {/* Close (X) Button */}
-              <TouchableOpacity
-                style={[
-                  styles.closeButton,
-                  {
-                    backgroundColor: isDark
-                      ? 'rgba(255, 255, 255, 0.06)'
-                      : 'rgba(0, 0, 0, 0.04)',
-                  },
-                ]}
-                onPress={onDismiss}
-                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                activeOpacity={0.7}
-                accessibilityLabel="ปิดหน้าต่าง"
+              {/* Gradient Hero Header */}
+              <LinearGradient
+                colors={
+                  isDark
+                    ? ['#0F172A', '#1E3A8A', '#2563EB']
+                    : ['#1E40AF', '#2563EB', '#3B82F6']
+                }
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.heroBanner}
               >
-                <MaterialCommunityIcons name="close" size={18} color={colors.muted} />
-              </TouchableOpacity>
+                {/* Decorative Soft Orbs */}
+                <View style={styles.heroOrbTopLeft} pointerEvents="none" />
+                <View style={styles.heroOrbBottomRight} pointerEvents="none" />
 
-              {/* Hero Icon with Soft Outer Ring */}
-              <View style={styles.iconRing}>
-                <LinearGradient
-                  colors={isDark ? ['#1E3A8A', '#2563EB'] : ['#2563EB', '#3B82F6']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.iconSquircle}
-                >
+                {/* Close (X) Button */}
+                {!isForceUpdate && (
+                  <TouchableOpacity
+                    style={styles.closeButton}
+                    onPress={onDismiss}
+                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                    activeOpacity={0.75}
+                    accessibilityLabel="ปิดหน้าต่าง"
+                  >
+                    <MaterialCommunityIcons name="close" size={17} color="#FFFFFF" />
+                  </TouchableOpacity>
+                )}
+
+                {/* Real App Logo with Soft Glowing Ring & Update Badge */}
+                <View style={styles.heroLogoWrap}>
+                  <View style={styles.heroIconRing}>
+                    <Image
+                      source={APP_LOGO}
+                      style={styles.heroLogoImage}
+                      resizeMode="cover"
+                      accessibilityLabel="โลโก้แอป Thailand News"
+                    />
+                  </View>
+                  <View style={styles.heroUpdateBadge}>
+                    <MaterialCommunityIcons
+                      name="arrow-up-bold"
+                      size={13}
+                      color="#FFFFFF"
+                    />
+                  </View>
+                </View>
+
+                {/* Status Pill */}
+                <View style={styles.heroPill}>
                   <MaterialCommunityIcons
-                    name="cellphone-arrow-down"
-                    size={32}
-                    color="#FFFFFF"
+                    name="creation-outline"
+                    size={13}
+                    color="#DBEAFE"
+                    style={{ marginRight: 5 }}
                   />
-                </LinearGradient>
-              </View>
+                  <Text style={styles.heroPillText}>{headerBadgeText}</Text>
+                </View>
 
-              {/* Pill Badge */}
-              <View
-                style={[
-                  styles.badge,
-                  {
-                    backgroundColor: isDark
-                      ? 'rgba(59, 130, 246, 0.14)'
-                      : '#EFF6FF',
-                  },
-                ]}
-              >
-                <MaterialCommunityIcons
-                  name="creation-outline"
-                  size={13}
-                  color={isDark ? '#60A5FA' : '#2563EB'}
-                  style={{ marginRight: 5 }}
-                />
-                <Text
+                {/* App Title */}
+                <Text style={styles.heroTitle}>Thailand News</Text>
+
+                {/* Clean Version Transition Pill (No more "vbuild 33") */}
+                <View style={styles.versionPillRow}>
+                  <View style={styles.versionCurrentChip}>
+                    <Text style={styles.versionCurrentText}>
+                      {currentVersionLabel}
+                    </Text>
+                  </View>
+                  <MaterialCommunityIcons
+                    name="arrow-right"
+                    size={14}
+                    color="#BFDBFE"
+                  />
+                  <View style={styles.versionTargetChip}>
+                    <MaterialCommunityIcons
+                      name="check-decagram"
+                      size={13}
+                      color="#1D4ED8"
+                      style={{ marginRight: 4 }}
+                    />
+                    <Text style={styles.versionTargetChipText}>
+                      {targetVersionLabel}
+                    </Text>
+                  </View>
+                </View>
+              </LinearGradient>
+
+              {/* Card Body */}
+              <View style={styles.cardBody}>
+                {/* Subtitle */}
+                <Text style={[styles.message, { color: colors.muted }]}>
+                  {releaseNotes.subtitle}
+                </Text>
+
+                {/* Categorized "What's New" Changelog Card */}
+                <View
                   style={[
-                    styles.badgeText,
+                    styles.changelogCard,
                     {
-                      color: isDark ? '#60A5FA' : '#2563EB',
+                      backgroundColor: isDark ? 'rgba(255, 255, 255, 0.035)' : '#F8FAFC',
+                      borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0',
                     },
                   ]}
                 >
-                  เวอร์ชันใหม่พร้อมใช้งาน
-                </Text>
-              </View>
-
-              {/* Title */}
-              <Text style={[styles.title, { color: colors.text }]}>
-                Thailand News v{cleanTargetVersion}
-              </Text>
-
-              {/* Subtitle Message */}
-              <Text style={[styles.message, { color: colors.muted }]}>
-                อัปเดตเพื่อรับฟีเจอร์ใหม่และประสบการณ์การอ่านข่าวที่ลื่นไหลยิ่งขึ้น
-              </Text>
-
-              {/* What's New Card */}
-              <View
-                style={[
-                  styles.changelogCard,
-                  {
-                    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.03)' : '#F8FAFC',
-                    borderColor: isDark ? 'rgba(255, 255, 255, 0.06)' : '#E2E8F0',
-                  },
-                ]}
-              >
-                <View style={styles.changelogHeader}>
-                  <MaterialCommunityIcons
-                    name="creation-outline"
-                    size={14}
-                    color={colors.primary}
-                  />
-                  <Text style={[styles.changelogTitle, { color: colors.text }]}>
-                    มีอะไรใหม่ใน v{cleanTargetVersion}
-                  </Text>
-                </View>
-
-                <View style={styles.changelogList}>
-                  <View style={styles.changelogItem}>
+                  <View style={styles.changelogHeader}>
+                    <View style={styles.changelogHeaderLeft}>
+                      <MaterialCommunityIcons
+                        name="creation-outline"
+                        size={15}
+                        color={colors.primary}
+                      />
+                      <Text style={[styles.changelogTitle, { color: colors.text }]}>
+                        มีอะไรใหม่ใน {targetVersionLabel}
+                      </Text>
+                    </View>
                     <View
                       style={[
-                        styles.featureBullet,
-                        { backgroundColor: isDark ? 'rgba(59, 130, 246, 0.15)' : '#DBEAFE' },
+                        styles.changelogCountPill,
+                        {
+                          backgroundColor: isDark
+                            ? 'rgba(59, 130, 246, 0.16)'
+                            : '#EFF6FF',
+                        },
                       ]}
                     >
-                      <MaterialCommunityIcons name="lightning-bolt" size={13} color="#2563EB" />
+                      <Text
+                        style={[
+                          styles.changelogCountText,
+                          { color: isDark ? '#93C5FD' : '#2563EB' },
+                        ]}
+                      >
+                        {releaseNotes.items.length} รายการ
+                      </Text>
                     </View>
-                    <Text style={[styles.changelogText, { color: colors.text }]}>
-                      โหลดหน้าข่าวและรูปภาพได้รวดเร็วยิ่งขึ้น
-                    </Text>
                   </View>
 
-                  <View style={styles.changelogItem}>
-                    <View
-                      style={[
-                        styles.featureBullet,
-                        { backgroundColor: isDark ? 'rgba(147, 51, 234, 0.15)' : '#F3E8FF' },
-                      ]}
-                    >
-                      <MaterialCommunityIcons name="robot-outline" size={13} color="#9333EA" />
-                    </View>
-                    <Text style={[styles.changelogText, { color: colors.text }]}>
-                      ระบบ AI อ่านข่าวและสรุปประเด็นแม่นยำขึ้น
-                    </Text>
-                  </View>
+                  <ScrollView
+                    style={styles.changelogScroll}
+                    contentContainerStyle={styles.changelogList}
+                    showsVerticalScrollIndicator={false}
+                    nestedScrollEnabled
+                  >
+                    {releaseNotes.items.map((item, idx) => {
+                      const visual = CATEGORY_VISUALS[item.category] || CATEGORY_VISUALS.new;
+                      const chipBg = isDark ? visual.bgDark : visual.bgLight;
+                      return (
+                        <View
+                          key={`changelog-${idx}-${item.category}`}
+                          style={[
+                            styles.changelogItem,
+                            idx > 0 && {
+                              borderTopWidth: StyleSheet.hairlineWidth,
+                              borderTopColor: isDark
+                                ? 'rgba(255, 255, 255, 0.06)'
+                                : 'rgba(15, 23, 42, 0.06)',
+                              paddingTop: 10,
+                            },
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.featureIconTile,
+                              { backgroundColor: chipBg },
+                            ]}
+                          >
+                            <MaterialCommunityIcons
+                              name={visual.icon}
+                              size={15}
+                              color={visual.accent}
+                            />
+                          </View>
 
-                  <View style={styles.changelogItem}>
-                    <View
-                      style={[
-                        styles.featureBullet,
-                        { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.15)' : '#D1FAE5' },
-                      ]}
-                    >
-                      <MaterialCommunityIcons name="shield-check-outline" size={13} color="#059669" />
-                    </View>
-                    <Text style={[styles.changelogText, { color: colors.text }]}>
-                      ปรับปรุงความปลอดภัยและความเสถียรของระบบ
+                          <View style={styles.changelogItemContent}>
+                            <View
+                              style={[
+                                styles.categoryTag,
+                                { backgroundColor: chipBg },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.categoryTagText,
+                                  { color: visual.accent },
+                                ]}
+                              >
+                                {item.badge}
+                              </Text>
+                            </View>
+                            <Text style={[styles.changelogText, { color: colors.text }]}>
+                              {item.text}
+                            </Text>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </ScrollView>
+
+                  {/* Installed version footnote */}
+                  <View
+                    style={[
+                      styles.versionFooter,
+                      {
+                        borderTopColor: isDark
+                          ? 'rgba(255, 255, 255, 0.07)'
+                          : 'rgba(15, 23, 42, 0.07)',
+                      },
+                    ]}
+                  >
+                    <MaterialCommunityIcons
+                      name="cellphone-check"
+                      size={13}
+                      color={colors.muted}
+                      style={{ marginRight: 5 }}
+                    />
+                    <Text style={[styles.versionLabel, { color: colors.muted }]}>
+                      ติดตั้งอยู่: {currentVersionLabel}
+                      {currentBuildLabel}
                     </Text>
                   </View>
                 </View>
 
-                {/* Version Transition Footer inside Card */}
-                <View style={styles.versionFooter}>
-                  <Text style={[styles.versionLabel, { color: colors.muted }]}>
-                    เวอร์ชันของคุณ: v{CURRENT_APP_VERSION}
-                  </Text>
-                  <MaterialCommunityIcons
-                    name="arrow-right"
-                    size={12}
-                    color={colors.muted}
-                    style={{ marginHorizontal: 6 }}
-                  />
-                  <Text style={[styles.versionTarget, { color: colors.primary }]}>
-                    ล่าสุด v{cleanTargetVersion}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Primary Action Button (Tapping this transitions to Downloading Screen) */}
-              <TouchableOpacity
-                style={styles.primaryButton}
-                onPress={handleConfirmUpdate}
-                activeOpacity={0.85}
-              >
-                <LinearGradient
-                  colors={['#1D4ED8', '#2563EB']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={styles.buttonGradient}
+                {/* Primary Action Button */}
+                <TouchableOpacity
+                  style={styles.primaryButton}
+                  onPress={handleConfirmUpdate}
+                  activeOpacity={0.85}
                 >
-                  <MaterialCommunityIcons
-                    name="google-play"
-                    size={20}
-                    color="#FFFFFF"
-                    style={{ marginRight: 8 }}
-                  />
-                  <Text style={styles.primaryButtonText}>
-                    อัปเดตบน Google Play
-                  </Text>
-                </LinearGradient>
-              </TouchableOpacity>
+                  <LinearGradient
+                    colors={['#1D4ED8', '#2563EB', '#3B82F6']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={styles.buttonGradient}
+                  >
+                    <MaterialCommunityIcons
+                      name="google-play"
+                      size={20}
+                      color="#FFFFFF"
+                      style={{ marginRight: 8 }}
+                    />
+                    <Text style={styles.primaryButtonText}>
+                      อัปเดตบน Google Play
+                    </Text>
+                  </LinearGradient>
+                </TouchableOpacity>
 
-              {/* Secondary Action - Dismiss / Skip */}
-              <TouchableOpacity
-                style={styles.secondaryButton}
-                onPress={onDismiss}
-                activeOpacity={0.65}
-                hitSlop={{ top: 8, bottom: 8, left: 16, right: 16 }}
-              >
-                <Text style={[styles.secondaryButtonText, { color: colors.muted }]}>
-                  ไว้คราวหลัง
-                </Text>
-              </TouchableOpacity>
-            </View>
+                {/* Secondary Action - Dismiss / Skip */}
+                {!isForceUpdate && (
+                  <TouchableOpacity
+                    style={[
+                      styles.secondaryButton,
+                      {
+                        backgroundColor: isDark
+                          ? 'rgba(255, 255, 255, 0.04)'
+                          : 'rgba(15, 23, 42, 0.04)',
+                      },
+                    ]}
+                    onPress={onDismiss}
+                    activeOpacity={0.7}
+                    hitSlop={{ top: 6, bottom: 6, left: 16, right: 16 }}
+                  >
+                    <Text style={[styles.secondaryButtonText, { color: colors.muted }]}>
+                      ไว้คราวหลัง
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            </Animated.View>
           </TouchableWithoutFeedback>
         </View>
       </TouchableWithoutFeedback>
@@ -463,169 +635,290 @@ const styles = StyleSheet.create({
   // STEP 1: Prompt Modal Styles
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    backgroundColor: 'rgba(2, 6, 23, 0.72)',
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: 20,
   },
   card: {
     width: '100%',
-    maxWidth: 360,
-    borderRadius: 26,
+    maxWidth: 380,
+    borderRadius: 28,
     borderWidth: 1,
-    paddingTop: 26,
-    paddingBottom: 18,
-    paddingHorizontal: 22,
-    alignItems: 'center',
+    overflow: 'hidden',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 16 },
-    shadowOpacity: 0.25,
-    shadowRadius: 28,
-    elevation: 16,
+    shadowOffset: { width: 0, height: 18 },
+    shadowOpacity: 0.3,
+    shadowRadius: 30,
+    elevation: 18,
+  },
+  heroBanner: {
+    width: '100%',
+    paddingTop: 22,
+    paddingBottom: 20,
+    paddingHorizontal: 20,
+    alignItems: 'center',
     position: 'relative',
+    overflow: 'hidden',
+  },
+  heroOrbTopLeft: {
+    position: 'absolute',
+    top: -36,
+    left: -28,
+    width: 112,
+    height: 112,
+    borderRadius: 56,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  heroOrbBottomRight: {
+    position: 'absolute',
+    bottom: -40,
+    right: -24,
+    width: 124,
+    height: 124,
+    borderRadius: 62,
+    backgroundColor: 'rgba(147, 197, 253, 0.14)',
   },
   closeButton: {
     position: 'absolute',
     top: 14,
     right: 14,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 10,
   },
-  iconRing: {
-    padding: 6,
-    borderRadius: 24,
-    backgroundColor: 'rgba(37, 99, 235, 0.08)',
-    marginBottom: 12,
+  heroLogoWrap: {
+    position: 'relative',
+    alignSelf: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 11,
   },
-  iconSquircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 19,
+  heroIconRing: {
+    padding: 4,
+    borderRadius: 23,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.35)',
+    shadowColor: '#020617',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.32,
+    shadowRadius: 14,
+    elevation: 8,
+  },
+  heroLogoImage: {
+    width: 64,
+    height: 64,
+    borderRadius: 18,
+  },
+  heroUpdateBadge: {
+    position: 'absolute',
+    right: -3,
+    bottom: -3,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#10B981',
+    borderWidth: 2.5,
+    borderColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#2563EB',
-    shadowOffset: { width: 0, height: 6 },
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 6,
+    shadowRadius: 4,
+    elevation: 4,
   },
-  badge: {
+  heroPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    paddingHorizontal: 11,
+    paddingVertical: 4,
+    borderRadius: 999,
+    marginBottom: 8,
+  },
+  heroPillText: {
+    color: '#EFF6FF',
+    fontSize: 11.5,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+  },
+  heroTitle: {
+    color: '#FFFFFF',
+    fontSize: 21,
+    fontWeight: '800',
+    textAlign: 'center',
+    letterSpacing: -0.3,
+    marginBottom: 10,
+  },
+  versionPillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  versionCurrentChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(15, 23, 42, 0.32)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+  },
+  versionCurrentText: {
+    color: '#E2E8F0',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  versionTargetChip: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 11,
     paddingVertical: 4,
-    borderRadius: 12,
-    marginBottom: 10,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
   },
-  badgeText: {
+  versionTargetChipText: {
+    color: '#1D4ED8',
     fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.1,
-  },
-  title: {
-    fontSize: 19,
     fontWeight: '800',
-    textAlign: 'center',
-    marginBottom: 6,
-    letterSpacing: -0.2,
+  },
+  cardBody: {
+    paddingTop: 16,
+    paddingBottom: 18,
+    paddingHorizontal: 18,
+    alignItems: 'center',
   },
   message: {
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 12.5,
+    lineHeight: 18.5,
     textAlign: 'center',
-    marginBottom: 16,
-    paddingHorizontal: 6,
+    marginBottom: 14,
+    paddingHorizontal: 4,
   },
   changelogCard: {
     width: '100%',
-    borderRadius: 16,
+    borderRadius: 18,
     borderWidth: 1,
-    padding: 14,
-    marginBottom: 18,
+    padding: 13,
+    marginBottom: 16,
   },
   changelogHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'space-between',
     marginBottom: 10,
   },
+  changelogHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
   changelogTitle: {
-    fontSize: 12,
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: -0.1,
+  },
+  changelogCountPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 999,
+  },
+  changelogCountText: {
+    fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 0.2,
+  },
+  changelogScroll: {
+    maxHeight: 224,
   },
   changelogList: {
-    gap: 9,
+    gap: 10,
   },
   changelogItem: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 9,
+    alignItems: 'flex-start',
+    gap: 10,
   },
-  featureBullet: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
+  featureIconTile: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
     justifyContent: 'center',
     alignItems: 'center',
+    marginTop: 1,
+  },
+  changelogItemContent: {
+    flex: 1,
+    gap: 3,
+  },
+  categoryTag: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+  },
+  categoryTagText: {
+    fontSize: 10.5,
+    fontWeight: '800',
   },
   changelogText: {
     fontSize: 12.5,
-    lineHeight: 17,
-    flex: 1,
+    lineHeight: 18,
+    fontWeight: '500',
   },
   versionFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 12,
-    paddingTop: 10,
+    marginTop: 11,
+    paddingTop: 9,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(150, 150, 150, 0.15)',
   },
   versionLabel: {
     fontSize: 11,
-    fontWeight: '500',
-  },
-  versionTarget: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   primaryButton: {
     width: '100%',
-    borderRadius: 14,
+    borderRadius: 15,
     overflow: 'hidden',
     marginBottom: 8,
     shadowColor: '#2563EB',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.28,
+    shadowRadius: 12,
+    elevation: 5,
   },
   buttonGradient: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 13,
+    paddingVertical: 13.5,
     paddingHorizontal: 16,
   },
   primaryButtonText: {
     color: '#FFFFFF',
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '800',
     letterSpacing: 0.1,
   },
   secondaryButton: {
-    paddingVertical: 8,
+    width: '100%',
+    borderRadius: 13,
+    paddingVertical: 10,
     paddingHorizontal: 16,
+    alignItems: 'center',
   },
   secondaryButtonText: {
     fontSize: 13,
-    fontWeight: '500',
+    fontWeight: '700',
   },
 
   // STEP 2: Google Play Downloading Screen Styles
