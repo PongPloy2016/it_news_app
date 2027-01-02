@@ -36,8 +36,11 @@ export interface RemoteAppSettings {
   interstitial_ads_enabled: boolean;
   interstitial_interval_clicks: number;
   interstitial_min_delay_sec: number;
+  app_open_ads_enabled?: boolean;
+  app_open_min_delay_sec?: number;
   admob_banner_id_android?: string | null;
   admob_interstitial_id_android?: string | null;
+  admob_app_open_id_android?: string | null;
   min_supported_version: string;
   latest_version: string;
   force_update_title?: string | null;

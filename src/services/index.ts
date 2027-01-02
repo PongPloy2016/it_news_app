@@ -3,6 +3,7 @@ export * from './aiService';
 export * from './imageService';
 export * from './speechService';
 export * from './interstitialService';
+export * from './appOpenAdService';
 export * from './supabaseFeedService';
 export * from './appSettingsService';
 export * from './crashlyticsService';

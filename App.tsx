@@ -6,8 +6,10 @@ import { NewsProvider, useNews } from './src/store/NewsContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, AppStateStatus } from 'react-native';
 import { initializeMobileAds } from './src/config/ads';
 import { initInterstitialAd } from './src/services/interstitialService';
+import { initAppOpenAd, showAppOpenAdIfReady } from './src/services/appOpenAdService';
 import { crashlyticsService } from './src/services/crashlyticsService';
 import {
   DEFAULT_FCM_TOPIC,
@@ -146,48 +148,52 @@ function AppShell() {
         return;
       }
 
-      const normalizedTargetUrl = normalizeArticleUrl(payload.url);
-      const matched = articlesRef.current.find(
-        (item) =>
-          (payload.articleId && item.id === payload.articleId) ||
-          (normalizedTargetUrl && normalizeArticleUrl(item.link) === normalizedTargetUrl)
-      );
+      const navigateToPayload = () => {
+        const normalizedTargetUrl = normalizeArticleUrl(payload.url);
+        const matched = articlesRef.current.find(
+          (item) =>
+            (payload.articleId && item.id === payload.articleId) ||
+            (normalizedTargetUrl && normalizeArticleUrl(item.link) === normalizedTargetUrl)
+        );
 
-      if (matched) {
-        navigationRef.navigate('Article', {
-          articleId: matched.id,
-          article: matched,
-          articles: articlesRef.current,
-          categoryKey: payload.categoryKey,
-        });
-        return;
-      }
+        if (matched) {
+          navigationRef.navigate('Article', {
+            articleId: matched.id,
+            article: matched,
+            articles: articlesRef.current,
+            categoryKey: payload.categoryKey,
+          });
+          return;
+        }
 
-      if (payload.url && /^https?:\/\//i.test(payload.url)) {
-        const syntheticArticle: NewsArticle = {
-          id: payload.articleId || payload.url,
-          title: payload.title,
-          link: payload.url,
-          description: payload.body,
-          imageUrl: payload.imageUrl,
-          videoUrl: payload.videoUrl,
-          author: payload.author,
-          readingTime: 2,
-        };
-        navigationRef.navigate('Article', {
-          articleId: syntheticArticle.id,
-          article: syntheticArticle,
-          categoryKey: payload.categoryKey,
-          categoryLabel: payload.author,
-        });
-        return;
-      }
+        if (payload.url && /^https?:\/\//i.test(payload.url)) {
+          const syntheticArticle: NewsArticle = {
+            id: payload.articleId || payload.url,
+            title: payload.title,
+            link: payload.url,
+            description: payload.body,
+            imageUrl: payload.imageUrl,
+            videoUrl: payload.videoUrl,
+            author: payload.author,
+            readingTime: 2,
+          };
+          navigationRef.navigate('Article', {
+            articleId: syntheticArticle.id,
+            article: syntheticArticle,
+            categoryKey: payload.categoryKey,
+            categoryLabel: payload.author,
+          });
+          return;
+        }
 
-      if (payload.categoryKey) {
-        navigationRef.navigate('CategoryDetail', {
-          groupKey: payload.categoryKey,
-        });
-      }
+        if (payload.categoryKey) {
+          navigationRef.navigate('CategoryDetail', {
+            groupKey: payload.categoryKey,
+          });
+        }
+      };
+
+      void showAppOpenAdIfReady(navigateToPayload);
     },
     [navigationRef]
   );
@@ -265,18 +271,56 @@ function AppShell() {
       },
     });
 
-    if (remoteSettings.ads_enabled) {
-      void initializeMobileAds().then(() => {
-        if (remoteSettings.interstitial_ads_enabled) {
-          initInterstitialAd();
-        }
-      });
-    }
-
     return () => {
       unsubscribeNotifications();
     };
-  }, [openNotificationTarget, remoteSettings.ads_enabled, remoteSettings.interstitial_ads_enabled]);
+  }, [openNotificationTarget]);
+
+  // Initialize AdMob SDK, Interstitial, and App Open Ads whenever remote ad config updates
+  useEffect(() => {
+    if (!remoteSettings.ads_enabled) return;
+    void initializeMobileAds().then(() => {
+      if (remoteSettings.interstitial_ads_enabled) {
+        initInterstitialAd();
+      }
+      if (remoteSettings.app_open_ads_enabled !== false) {
+        initAppOpenAd();
+      }
+    });
+  }, [
+    remoteSettings.ads_enabled,
+    remoteSettings.interstitial_ads_enabled,
+    remoteSettings.app_open_ads_enabled,
+    remoteSettings.admob_interstitial_id_android,
+    remoteSettings.admob_app_open_id_android,
+  ]);
+
+  // Show App Open Ad cleanly when user returns to the app from background (>= 5s away)
+  const appStateRef = useRef<AppStateStatus>(AppState.currentState);
+  const backgroundedAtRef = useRef<number>(0);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      const prevState = appStateRef.current;
+      appStateRef.current = nextState;
+
+      if (nextState === 'background') {
+        backgroundedAtRef.current = Date.now();
+        return;
+      }
+
+      if (prevState === 'background' && nextState === 'active') {
+        const awayMs = backgroundedAtRef.current > 0 ? Date.now() - backgroundedAtRef.current : 0;
+        if (awayMs >= 5000 && !showUpdateModal) {
+          void showAppOpenAdIfReady();
+        }
+      }
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [showUpdateModal]);
 
   useEffect(() => {
     if (!isHydrated) return;

@@ -203,6 +203,22 @@ export function loadInterstitialAd(): void {
 }
 
 /**
+ * Returns true while an interstitial transition/fullscreen display is active.
+ */
+export function isInterstitialActive(): boolean {
+  return isTransitioning;
+}
+
+/**
+ * Records that another fullscreen ad (e.g. App Open Ad) just displayed so an
+ * interstitial will respect the cooldown and never stack back-to-back.
+ */
+export function markExternalFullscreenAdShown(): void {
+  lastAdShownTimestamp = Date.now();
+  clicksSinceLastAd = 0;
+}
+
+/**
  * Initializes the interstitial ad system and preloads the first ad.
  */
 export function initInterstitialAd(): void {
