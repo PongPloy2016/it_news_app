@@ -4,9 +4,10 @@ import { ArticleDetailViewModel } from '../types';
 
 interface FloatingSlideBarProps {
   vm: ArticleDetailViewModel;
+  dockedAboveAd?: boolean;
 }
 
-export function FloatingSlideBar({ vm }: FloatingSlideBarProps) {
+export function FloatingSlideBar({ vm, dockedAboveAd = false }: FloatingSlideBarProps) {
   const {
     insets,
     isDark,
@@ -28,7 +29,10 @@ export function FloatingSlideBar({ vm }: FloatingSlideBarProps) {
 
   return (
     <View
-      style={[styles.floatingSlideBarWrap, { bottom: insets.bottom + 12 }]}
+      style={[
+        styles.floatingSlideBarWrap,
+        { bottom: dockedAboveAd ? 10 : insets.bottom + 12 },
+      ]}
       pointerEvents="box-none"
     >
       <View

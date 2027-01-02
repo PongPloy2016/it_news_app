@@ -1,7 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { sanitizeVideoUrl } from '../utils/content';
+
+// Official YouTube Embedded Player API Client Identity for Android/iOS WebView:
+// Must be https://<lowercase-application-id>, NEVER https://www.youtube.com (which triggers Error 152-4).
+const APP_EMBED_REFERER = 'https://com.pongploydev.technewsth.app';
 
 interface Props {
   videoUrl: string;
@@ -12,6 +16,11 @@ interface Props {
 export function ArticleVideoPlayer({ videoUrl, autoPlay = false, style }: Props) {
   const [isLoading, setIsLoading] = useState(true);
   const embedUrl = sanitizeVideoUrl(videoUrl);
+
+  useEffect(() => {
+    setIsLoading(true);
+  }, [embedUrl]);
+
   if (!embedUrl) {
     return null;
   }
@@ -19,8 +28,8 @@ export function ArticleVideoPlayer({ videoUrl, autoPlay = false, style }: Props)
   const isYouTube = /youtube(?:-nocookie)?\.com|youtu\.be/i.test(embedUrl);
   const isDirectVideo = /\.(?:mp4|webm|m3u8|m4v|mov)(?:\?.*)?$/i.test(embedUrl);
 
-  const finalSrc = isYouTube
-    ? `${embedUrl}${embedUrl.includes('?') ? '&' : '?'}playsinline=1&rel=0&modestbranding=1&enablejsapi=1&origin=https://www.youtube.com${autoPlay ? '&autoplay=1' : ''}`
+  const youtubeEmbedSrc = isYouTube
+    ? `${embedUrl}${embedUrl.includes('?') ? '&' : '?'}playsinline=1&rel=0&widget_referrer=${encodeURIComponent(APP_EMBED_REFERER)}${autoPlay ? '&autoplay=1' : ''}`
     : embedUrl;
 
   const htmlContent = `
@@ -62,7 +71,7 @@ export function ArticleVideoPlayer({ videoUrl, autoPlay = false, style }: Props)
         isDirectVideo
           ? `<video src="${embedUrl}" controls playsinline ${autoPlay ? 'autoplay' : ''} style="width:100%;height:100%;object-fit:contain;background:#000;"></video>`
           : `<iframe
-              src="${finalSrc}"
+              src="${embedUrl}"
               referrerpolicy="strict-origin-when-cross-origin"
               frameborder="0"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
@@ -74,14 +83,24 @@ export function ArticleVideoPlayer({ videoUrl, autoPlay = false, style }: Props)
 </html>
 `;
 
+  const webViewSource = isYouTube
+    ? {
+        uri: youtubeEmbedSrc,
+        headers: {
+          Referer: APP_EMBED_REFERER,
+          'Referrer-Policy': 'strict-origin-when-cross-origin',
+        },
+      }
+    : {
+        html: htmlContent,
+        baseUrl: APP_EMBED_REFERER,
+      };
+
   return (
     <View style={[styles.playerWrapper, style]}>
       <WebView
         originWhitelist={['*']}
-        source={{
-          html: htmlContent,
-          baseUrl: isYouTube ? 'https://www.youtube.com' : undefined,
-        }}
+        source={webViewSource}
         allowsFullscreenVideo
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction={false}
@@ -89,27 +108,39 @@ export function ArticleVideoPlayer({ videoUrl, autoPlay = false, style }: Props)
         domStorageEnabled
         thirdPartyCookiesEnabled
         onLoadEnd={() => setIsLoading(false)}
-        userAgent="Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36"
         style={styles.webView}
         scrollEnabled={false}
         bounces={false}
         onShouldStartLoadWithRequest={(request) => {
+          const reqUrl = request.url || '';
           if (
-            request.url === 'about:blank' ||
-            request.url.startsWith('data:') ||
-            request.url.includes('youtube-nocookie.com') ||
-            request.url.includes('youtube.com') ||
-            request.url.includes('googlevideo.com') ||
-            request.url.includes('ytimg.com') ||
-            request.url.includes('player.vimeo.com') ||
-            request.url.includes('dailymotion.com') ||
-            request.url.includes('facebook.com/plugins/video.php') ||
-            /\.(?:mp4|webm|m3u8|m4v|mov)(?:\?|$)/i.test(request.url)
+            reqUrl === 'about:blank' ||
+            reqUrl.startsWith('data:') ||
+            reqUrl.startsWith(APP_EMBED_REFERER)
           ) {
             return true;
           }
-          if (request.url.startsWith('http')) {
-            Linking.openURL(request.url).catch(() => {});
+
+          // External YouTube watch/channel links (e.g. tapping YouTube logo) open in the YouTube app
+          if (/youtube(?:-nocookie)?\.com\/(?:watch|shorts|channel|@|redirect)|youtu\.be\//i.test(reqUrl)) {
+            Linking.openURL(reqUrl).catch(() => {});
+            return false;
+          }
+
+          if (
+            /youtube(?:-nocookie)?\.com\/(?:embed|iframe_api|s\/|api\/)/i.test(reqUrl) ||
+            reqUrl.includes('googlevideo.com') ||
+            reqUrl.includes('ytimg.com') ||
+            reqUrl.includes('player.vimeo.com') ||
+            reqUrl.includes('dailymotion.com') ||
+            reqUrl.includes('facebook.com/plugins/video.php') ||
+            /\.(?:mp4|webm|m3u8|m4v|mov)(?:\?|$)/i.test(reqUrl)
+          ) {
+            return true;
+          }
+
+          if (reqUrl.startsWith('http')) {
+            Linking.openURL(reqUrl).catch(() => {});
             return false;
           }
           return true;

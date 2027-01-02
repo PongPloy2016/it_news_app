@@ -6,10 +6,10 @@ import { useNews } from '../store/NewsContext';
 import { crashlyticsService } from '../services/crashlyticsService';
 
 const RETRY_DELAYS_MS = [15000, 30000, 60000];
+const COMPACT_BANNER_WIDTH = 320;
 const ANCHORED_FALLBACK_SIZES: readonly BannerAdSize[] = [
-  BannerAdSize.LARGE_ANCHORED_ADAPTIVE_BANNER,
-  BannerAdSize.LARGE_BANNER,
   BannerAdSize.BANNER,
+  BannerAdSize.ANCHORED_ADAPTIVE_BANNER,
 ];
 
 interface AdBannerProps {
@@ -86,56 +86,69 @@ export function AdBanner({
   }
 
   const activeSize = sizeLadder[Math.min(fallbackIndex, sizeLadder.length - 1)];
+  const isAdaptive =
+    activeSize === BannerAdSize.ANCHORED_ADAPTIVE_BANNER ||
+    activeSize === BannerAdSize.LARGE_ANCHORED_ADAPTIVE_BANNER ||
+    activeSize === BannerAdSize.INLINE_ADAPTIVE_BANNER;
+  const effectiveWidth = isAdaptive ? (width ?? COMPACT_BANNER_WIDTH) : width;
 
   return (
-    <View style={[styles.container, isAdLoaded ? style : null]}>
-      <BannerAd
-        key={`${effectiveUnitId}-${activeSize}-${retryCycle}`}
-        unitId={effectiveUnitId}
-        size={activeSize}
-        width={width}
-        maxHeight={maxHeight}
-        onAdLoaded={() => {
-          if (retryTimerRef.current) {
-            clearTimeout(retryTimerRef.current);
-            retryTimerRef.current = null;
-          }
-          setIsAdLoaded(true);
-          setHasExhaustedRetries(false);
-        }}
-        onAdFailedToLoad={(error) => {
-          const message = error?.message || String(error);
-          console.warn(
-            `[AdMob Banner] Failed to load unit "${effectiveUnitId}" (${activeSize}, cycle ${retryCycle}):`,
-            message,
-          );
-          crashlyticsService.log(
-            `[AdMob Banner] Failed unit=${effectiveUnitId} size=${activeSize} cycle=${retryCycle} err=${message}`,
-          );
-          setIsAdLoaded(false);
-
-          if (fallbackIndex + 1 < sizeLadder.length) {
-            setFallbackIndex((prev) => prev + 1);
-            return;
-          }
-
-          if (retryCycle < RETRY_DELAYS_MS.length) {
-            const delay = RETRY_DELAYS_MS[retryCycle];
-            setIsWaitingRetry(true);
+    <View
+      style={[
+        styles.container,
+        isAdLoaded ? styles.containerLoaded : null,
+        isAdLoaded ? style : null,
+      ]}
+    >
+      <View style={[styles.adFrame, isAdLoaded ? styles.adFrameLoaded : null]}>
+        <BannerAd
+          key={`${effectiveUnitId}-${activeSize}-${retryCycle}`}
+          unitId={effectiveUnitId}
+          size={activeSize}
+          width={effectiveWidth}
+          maxHeight={maxHeight}
+          onAdLoaded={() => {
             if (retryTimerRef.current) {
               clearTimeout(retryTimerRef.current);
-            }
-            retryTimerRef.current = setTimeout(() => {
               retryTimerRef.current = null;
-              setRetryCycle((prev) => prev + 1);
-              setFallbackIndex(0);
-              setIsWaitingRetry(false);
-            }, delay);
-          } else {
-            setHasExhaustedRetries(true);
-          }
-        }}
-      />
+            }
+            setIsAdLoaded(true);
+            setHasExhaustedRetries(false);
+          }}
+          onAdFailedToLoad={(error) => {
+            const message = error?.message || String(error);
+            console.warn(
+              `[AdMob Banner] Failed to load unit "${effectiveUnitId}" (${activeSize}, cycle ${retryCycle}):`,
+              message,
+            );
+            crashlyticsService.log(
+              `[AdMob Banner] Failed unit=${effectiveUnitId} size=${activeSize} cycle=${retryCycle} err=${message}`,
+            );
+            setIsAdLoaded(false);
+
+            if (fallbackIndex + 1 < sizeLadder.length) {
+              setFallbackIndex((prev) => prev + 1);
+              return;
+            }
+
+            if (retryCycle < RETRY_DELAYS_MS.length) {
+              const delay = RETRY_DELAYS_MS[retryCycle];
+              setIsWaitingRetry(true);
+              if (retryTimerRef.current) {
+                clearTimeout(retryTimerRef.current);
+              }
+              retryTimerRef.current = setTimeout(() => {
+                retryTimerRef.current = null;
+                setRetryCycle((prev) => prev + 1);
+                setFallbackIndex(0);
+                setIsWaitingRetry(false);
+              }, delay);
+            } else {
+              setHasExhaustedRetries(true);
+            }
+          }}
+        />
+      </View>
     </View>
   );
 }
@@ -145,6 +158,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     width: '100%',
+  },
+  containerLoaded: {
+    paddingVertical: 5,
+  },
+  adFrame: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  adFrameLoaded: {
+    borderRadius: 10,
     overflow: 'hidden',
   },
 });

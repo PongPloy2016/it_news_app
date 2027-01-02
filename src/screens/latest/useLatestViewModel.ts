@@ -580,9 +580,11 @@ export function useLatestViewModel(): LatestViewModel {
       const validList = videos.filter((v) => sanitizeVideoUrl(v?.article?.videoUrl || v?.article?.link));
       if (validList.length === 0) return;
       const safeIndex = Math.max(0, Math.min(initialIndex, validList.length - 1));
-      navigation.navigate('VideoPlayer', {
-        videos: validList,
-        initialIndex: safeIndex,
+      void showInterstitialAndNavigate(() => {
+        navigation.navigate('VideoPlayer', {
+          videos: validList,
+          initialIndex: safeIndex,
+        });
       });
     },
     [navigation],

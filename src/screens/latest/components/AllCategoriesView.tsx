@@ -152,6 +152,9 @@ export function AllCategoriesView({ vm }: AllCategoriesViewProps) {
           }
         />
 
+        {/* Compact Top Banner Ad (scrolls naturally with feed) */}
+        <AdBanner style={styles.topScrollAdBanner} />
+
         {isRefreshing && (
           <HomeLoadingProgressCard
             progress={loadProgress}
@@ -542,9 +545,13 @@ const styles = StyleSheet.create({
   scrollTopText: {
     fontWeight: '800',
   },
+  topScrollAdBanner: {
+    marginBottom: 10,
+    paddingVertical: 2,
+  },
   bottomAdBanner: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingVertical: 2,
+    paddingVertical: 5,
   },
   inFeedSectionAd: {
     marginVertical: 10,

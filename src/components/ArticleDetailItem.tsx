@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useMemo, useRef, useState, memo } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, memo } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -19,6 +19,7 @@ import {
   View,
 } from 'react-native';
 import { EdgeInsets } from 'react-native-safe-area-context';
+import { AdBanner } from './AdBanner';
 import { AdCard } from './AdCard';
 import { AiReaderCard } from './AiReaderCard';
 import { AudioLangCode, AudioNewsPlayerBar, VoiceGender } from './AudioNewsPlayerBar';
@@ -32,6 +33,7 @@ import {
   FullArticleResult,
 } from '../services/articleContentService';
 import { imageService } from '../services/imageService';
+import { showInterstitialAndNavigate } from '../services/interstitialService';
 import { useNews } from '../store/NewsContext';
 import { typography } from '../theme';
 import { NewsArticle } from '../types';
@@ -334,6 +336,7 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
   } = useNews();
 
   const isAiEnabled = settings.aiReaderEnabled && remoteSettings.is_ai_enabled;
+  const hasBottomAd = remoteSettings.ads_enabled && remoteSettings.banner_ads_enabled;
   const [readerMode, setReaderMode] = useState<'ai' | 'full'>(isAiEnabled ? 'ai' : 'full');
   const [isVoicePlaying, setIsVoicePlaying] = useState(false);
   const [speechRate, setSpeechRate] = useState<SpeechRate>(0.9);
@@ -1269,6 +1272,9 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
             </Text>
           </View>
 
+          {/* Compact Top Banner Ad (scrolls naturally away while reading) */}
+          {isActive && isHeavyReady && <AdBanner style={styles.topArticleAdBanner} />}
+
           {/* Quick Font Sizer Toolbar */}
           <View
             style={[
@@ -1456,14 +1462,19 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
 
           {/* Article Main Content (AI Summary or Full Body) */}
           {isAiEnabled && readerMode === 'ai' && aiSummary ? (
-            <AiReaderCard
-              summary={aiSummary}
-              articleTitle={article.title}
-              isPlaying={isVoicePlaying}
-              onTogglePlay={() => handleToggleVoice()}
-              rate={speechRate}
-              onRateChange={handleChangeRate}
-            />
+            <>
+              <AiReaderCard
+                summary={aiSummary}
+                articleTitle={article.title}
+                isPlaying={isVoicePlaying}
+                onTogglePlay={() => handleToggleVoice()}
+                rate={speechRate}
+                onRateChange={handleChangeRate}
+              />
+              {isActive && isHeavyReady && (
+                <AdCard title="ผู้สนับสนุน" maxHeight={480} style={styles.detailAdBanner} />
+              )}
+            </>
           ) : (
             <>
               {/* Description Lead */}
@@ -1532,6 +1543,7 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
                   </View>
 
                   {activeBlocks.map((block, index) => {
+                    const renderedBlock = (() => {
                     if (block.type === 'heading') {
                       return (
                         <Text
@@ -1720,6 +1732,18 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
                         )}
                       </View>
                     );
+                    })();
+
+                    if (isActive && isHeavyReady && index === 1 && activeBlocks.length >= 4) {
+                      return (
+                        <Fragment key={`block-with-ad-${index}`}>
+                          {renderedBlock}
+                          <AdCard title="ผู้สนับสนุน" maxHeight={480} style={styles.detailAdBanner} />
+                        </Fragment>
+                      );
+                    }
+
+                    return renderedBlock;
                   })}
                 </>
               ) : (
@@ -2025,8 +2049,10 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
                   if (onNextArticlePress) {
                     onNextArticlePress();
                   } else {
-                    markAsRead(nextArticle.id);
-                    navigation.push('Article', { articleId: nextArticle.id, article: nextArticle });
+                    void showInterstitialAndNavigate(() => {
+                      markAsRead(nextArticle.id);
+                      navigation.push('Article', { articleId: nextArticle.id, article: nextArticle });
+                    });
                   }
                 }}
                 style={[
@@ -2121,8 +2147,10 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
                       if (onSelectRelatedArticle) {
                         onSelectRelatedArticle(item);
                       } else {
-                        markAsRead(item.id);
-                        navigation.push('Article', { articleId: item.id });
+                        void showInterstitialAndNavigate(() => {
+                          markAsRead(item.id);
+                          navigation.push('Article', { articleId: item.id });
+                        });
                       }
                     }}
                   />
@@ -2140,7 +2168,7 @@ export const ArticleDetailItem = memo(function ArticleDetailItem({
         style={[
           styles.scrollTopFabWrap,
           {
-            bottom: insets.bottom + 18,
+            bottom: hasBottomAd ? 68 : insets.bottom + 72,
             opacity: scrollTopAnim,
             transform: [
               {
@@ -2720,6 +2748,10 @@ const styles = StyleSheet.create({
   },
   reactionCountText: {
     fontWeight: '700',
+  },
+  topArticleAdBanner: {
+    marginBottom: 14,
+    paddingVertical: 2,
   },
   detailAdBanner: {
     marginVertical: 16,

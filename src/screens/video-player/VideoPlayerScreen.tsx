@@ -17,9 +17,11 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AdBanner } from '../../components/AdBanner';
 import { AdCard } from '../../components/AdCard';
 import { ArticleVideoPlayer } from '../../components/ArticleVideoPlayer';
 import { ScreenState } from '../../components/ScreenState';
+import { showInterstitialAndNavigate } from '../../services/interstitialService';
 import { withAlpha } from '../latest/constants';
 import { useNews } from '../../store/NewsContext';
 import { typography } from '../../theme';
@@ -49,9 +51,11 @@ export function VideoPlayerScreen({ route, navigation }: Props) {
     toggleBookmark,
     markAsRead,
     resolvedLanguage,
+    remoteSettings,
   } = useNews();
 
   const isEn = resolvedLanguage === 'en';
+  const hasBottomAd = remoteSettings.ads_enabled && remoteSettings.banner_ads_enabled;
   const pagerRef = useRef<FlatList<VideoPlayerItem> | null>(null);
 
   // Strictly keep only real playable videos
@@ -136,12 +140,14 @@ export function VideoPlayerScreen({ route, navigation }: Props) {
 
   const handleOpenFullArticle = useCallback(
     (item: VideoPlayerItem) => {
-      navigation.navigate('Article', {
-        articleId: item.article.id,
-        article: item.article,
-        articles: validVideos.map((v) => v.article),
-        categoryKey: item.categoryKey,
-        categoryLabel: item.categoryLabel,
+      void showInterstitialAndNavigate(() => {
+        navigation.navigate('Article', {
+          articleId: item.article.id,
+          article: item.article,
+          articles: validVideos.map((v) => v.article),
+          categoryKey: item.categoryKey,
+          categoryLabel: item.categoryLabel,
+        });
       });
     },
     [navigation, validVideos],
@@ -202,7 +208,7 @@ export function VideoPlayerScreen({ route, navigation }: Props) {
         style={{ width: screenWidth, flex: 1 }}
         contentContainerStyle={[
           styles.pageContent,
-          { paddingBottom: Math.max(insets.bottom, 12) + 82 },
+          { paddingBottom: 24 },
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -600,6 +606,7 @@ export function VideoPlayerScreen({ route, navigation }: Props) {
       {/* Horizontal Swipeable Page-by-Page Video FlatList */}
       <FlatList
         ref={pagerRef}
+        style={styles.pagerList}
         data={validVideos}
         horizontal
         pagingEnabled
@@ -630,7 +637,7 @@ export function VideoPlayerScreen({ route, navigation }: Props) {
           style={[
             styles.bottomPagerBar,
             {
-              paddingBottom: Math.max(insets.bottom, 10),
+              paddingBottom: hasBottomAd ? 10 : Math.max(insets.bottom, 10),
               backgroundColor: colors.surface,
               borderTopColor: colors.border,
             },
@@ -680,6 +687,18 @@ export function VideoPlayerScreen({ route, navigation }: Props) {
           </Pressable>
         </View>
       ) : null}
+
+      {/* Compact Sticky Bottom Ad Banner (320x50) */}
+      <AdBanner
+        style={[
+          styles.bottomAdBanner,
+          {
+            backgroundColor: colors.surface,
+            borderTopColor: colors.border,
+            paddingBottom: Math.max(insets.bottom, 5),
+          },
+        ]}
+      />
     </View>
   );
 }
@@ -959,11 +978,10 @@ const styles = StyleSheet.create({
   queuePageNum: {
     fontWeight: '700',
   },
+  pagerList: {
+    flex: 1,
+  },
   bottomPagerBar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -971,6 +989,10 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
     gap: 10,
+  },
+  bottomAdBanner: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 5,
   },
   pagerNavBtn: {
     flexDirection: 'row',

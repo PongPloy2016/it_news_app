@@ -1,16 +1,22 @@
 import { InterstitialAd, AdEventType } from 'react-native-google-mobile-ads';
-import { getInterstitialAdUnitId } from '../config/ads';
+import { getInterstitialAdUnitId, initializeMobileAds, isMobileAdsInitialized } from '../config/ads';
 import { getCurrentRemoteSettings } from './appSettingsService';
+import { crashlyticsService } from './crashlyticsService';
+
+const RETRY_DELAYS_MS = [15000, 30000, 60000];
 
 let interstitialAd: InterstitialAd | null = null;
+let activeUnitId: string | null = null;
 let isLoaded = false;
 let isLoading = false;
+let retryAttempt = 0;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let unsubscribeLoaded: (() => void) | null = null;
 let unsubscribeOpened: (() => void) | null = null;
 let unsubscribeClosed: (() => void) | null = null;
 let unsubscribeError: (() => void) | null = null;
 let pendingNavigate: (() => void) | null = null;
-let articleClickCount = 0;
+let clicksSinceLastAd = 0;
 let lastAdShownTimestamp = 0;
 let isTransitioning = false;
 
@@ -36,11 +42,27 @@ export function subscribeInterstitialLoading(listener: LoadingListener): () => v
   };
 }
 
-function setupAdInstance(): void {
+function clearRetryTimer(): void {
+  if (retryTimer) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+}
+
+function setupAdInstance(forceRecreate = false): void {
   const remote = getCurrentRemoteSettings();
   if (!remote.ads_enabled || !remote.interstitial_ads_enabled) {
     return;
   }
+
+  const adUnitId = getInterstitialAdUnitId(remote.admob_interstitial_id_android);
+
+  // Preserve an already-loaded or in-flight ad for the same unit ID so remoteSettings re-renders don't cancel preloads
+  if (!forceRecreate && interstitialAd && activeUnitId === adUnitId && (isLoaded || isLoading)) {
+    return;
+  }
+
+  clearRetryTimer();
 
   // Clean up any existing listeners
   if (unsubscribeLoaded) {
@@ -70,8 +92,7 @@ function setupAdInstance(): void {
 
   isLoaded = false;
   isLoading = false;
-
-  const adUnitId = getInterstitialAdUnitId(remote.admob_interstitial_id_android);
+  activeUnitId = adUnitId;
 
   try {
     interstitialAd = InterstitialAd.createForAdRequest(adUnitId);
@@ -79,6 +100,8 @@ function setupAdInstance(): void {
     unsubscribeLoaded = interstitialAd.addAdEventListener(AdEventType.LOADED, () => {
       isLoaded = true;
       isLoading = false;
+      retryAttempt = 0;
+      clearRetryTimer();
       if (__DEV__) {
         console.log('[AdMob Interstitial] Ad loaded and ready to display');
       }
@@ -108,7 +131,7 @@ function setupAdInstance(): void {
 
       // Preload next interstitial ad instance
       setTimeout(() => {
-        setupAdInstance();
+        setupAdInstance(true);
         loadInterstitialAd();
       }, 500);
     });
@@ -116,9 +139,9 @@ function setupAdInstance(): void {
     unsubscribeError = interstitialAd.addAdEventListener(AdEventType.ERROR, (error) => {
       isLoaded = false;
       isLoading = false;
-      if (__DEV__) {
-        console.warn('[AdMob Interstitial] Ad load error:', error);
-      }
+      const errorMsg = String(error?.message || error || '');
+      console.warn(`[AdMob Interstitial] Failed to load unit "${adUnitId}":`, errorMsg);
+      crashlyticsService.log(`[AdMob Interstitial] Failed unit=${adUnitId} err=${errorMsg}`);
 
       // If user was waiting on navigation, proceed immediately
       if (pendingNavigate) {
@@ -130,17 +153,15 @@ function setupAdInstance(): void {
         isTransitioning = false;
       }
 
-      // Retry loading: if HTTP 403 or unit is propagating on Google servers (Publisher data not found / no-fill),
-      // back off for 2 minutes to prevent rate-limiting while Google syncs; otherwise wait 60 seconds
-      const errorMsg = String(error?.message || error || '');
-      const isPropagatingOr403 =
-        errorMsg.includes('403') ||
-        errorMsg.includes('Publisher data not found') ||
-        errorMsg.includes('no-fill');
-      const retryDelayMs = isPropagatingOr403 ? 120000 : 60000;
+      // Exponential backoff retry (15s -> 30s -> 60s)
+      const delayIdx = Math.min(retryAttempt, RETRY_DELAYS_MS.length - 1);
+      const retryDelayMs = RETRY_DELAYS_MS[delayIdx];
+      retryAttempt += 1;
 
-      setTimeout(() => {
-        setupAdInstance();
+      clearRetryTimer();
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        setupAdInstance(true);
         loadInterstitialAd();
       }, retryDelayMs);
     });
@@ -159,8 +180,15 @@ export function loadInterstitialAd(): void {
   if (!remote.ads_enabled || !remote.interstitial_ads_enabled) return;
   if (isLoaded || isLoading) return;
 
+  if (!isMobileAdsInitialized()) {
+    void initializeMobileAds().then(() => {
+      loadInterstitialAd();
+    });
+    return;
+  }
+
   if (!interstitialAd) {
-    setupAdInstance();
+    setupAdInstance(false);
   }
 
   try {
@@ -180,7 +208,7 @@ export function loadInterstitialAd(): void {
 export function initInterstitialAd(): void {
   const remote = getCurrentRemoteSettings();
   if (!remote.ads_enabled || !remote.interstitial_ads_enabled) return;
-  setupAdInstance();
+  setupAdInstance(false);
   loadInterstitialAd();
 }
 
@@ -213,19 +241,25 @@ export async function showInterstitialAndNavigate(onNavigate: () => void): Promi
     return;
   }
 
-  articleClickCount++;
-  const intervalClicks = remote.interstitial_interval_clicks || 4;
-  const minDelaySec = remote.interstitial_min_delay_sec || 60;
+  clicksSinceLastAd += 1;
+  const intervalClicks = Math.max(1, remote.interstitial_interval_clicks || 4);
+  const minDelaySec = Math.max(0, remote.interstitial_min_delay_sec ?? 60);
   const now = Date.now();
-  const timeSinceLastAd = (now - lastAdShownTimestamp) / 1000;
+  const timeSinceLastAd = lastAdShownTimestamp === 0 ? Infinity : (now - lastAdShownTimestamp) / 1000;
 
-  // Only trigger if click interval matches and minimum time delay has passed
-  if (articleClickCount % intervalClicks !== 0 || timeSinceLastAd < minDelaySec) {
+  // Ensure an interstitial is preloaded ahead of time
+  if (!isLoaded && !isLoading) {
+    loadInterstitialAd();
+  }
+
+  // Only trigger once click threshold AND minimum cooldown have been reached
+  if (clicksSinceLastAd < intervalClicks || timeSinceLastAd < minDelaySec) {
     navigateImmediately();
     return;
   }
 
   if (isLoaded && interstitialAd) {
+    clicksSinceLastAd = 0;
     lastAdShownTimestamp = now;
     setLoadingState(true, 'กำลังเตรียมโฆษณา...');
     let safetyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -264,11 +298,11 @@ export async function showInterstitialAndNavigate(onNavigate: () => void): Promi
       navigateImmediately();
 
       // Reset and reload
-      setupAdInstance();
+      setupAdInstance(true);
       loadInterstitialAd();
     }
   } else {
-    // Ad not loaded yet - navigate immediately without any delay
+    // Ad not loaded yet — keep clicksSinceLastAd queued so the very next tap shows once ready
     navigateImmediately();
     loadInterstitialAd();
   }

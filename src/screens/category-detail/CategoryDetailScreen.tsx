@@ -37,6 +37,9 @@ export function CategoryDetailScreen() {
       <CategoryHeroBanner vm={vm} />
       <CategorySourcesTabBar vm={vm} />
 
+      {/* Compact Top Banner Ad (scrolls naturally with category feed) */}
+      <AdBanner style={styles.topScrollAdBanner} />
+
       {/* Feed Section Title */}
       <View style={styles.feedHeaderRow}>
         <Text style={[styles.feedHeaderTitle, { color: colors.text, fontSize: 16 * scale }]}>
@@ -149,9 +152,13 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  topScrollAdBanner: {
+    marginBottom: 10,
+    paddingVertical: 2,
+  },
   bottomAdBanner: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingVertical: 2,
+    paddingVertical: 5,
   },
   inFeedAdCard: {
     marginVertical: 10,

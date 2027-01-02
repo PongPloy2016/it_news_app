@@ -229,6 +229,9 @@ export function CategoryFeedView({ vm }: CategoryFeedViewProps) {
             />
             <SourceTabBar vm={vm} />
 
+            {/* Compact Top Banner Ad (scrolls naturally with feed) */}
+            <AdBanner style={styles.topScrollAdBanner} />
+
             {/* Custom Refresh Indicator Header during pull-to-refresh */}
             <CustomRefreshHeader
               visible={isRefreshing}
@@ -533,9 +536,13 @@ const styles = StyleSheet.create({
   gridItemWrapper: {
     flex: 1,
   },
+  topScrollAdBanner: {
+    marginBottom: 10,
+    paddingVertical: 2,
+  },
   bottomAdBanner: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingVertical: 2,
+    paddingVertical: 5,
   },
   inFeedAdCard: {
     marginVertical: 10,
